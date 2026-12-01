@@ -6,13 +6,11 @@
     "whoami": "cf auth scopes --all"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "catalog:",
     "@types/node": "catalog:",
     "cf": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@12.5.1"
 }

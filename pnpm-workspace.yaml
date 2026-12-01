@@ -15,9 +15,8 @@ catalog:
   vitest: 5.0.3
   zod: ^4
   typescript: ^7.0.2
-  "@types/node": ^24.19.2
+  "@types/node": ^24.19.4
   "cf": latest
-  "@cloudflare/vitest-plugin": ^1.9.0
   "@cloudflare/vite-plugin": "beta"
   "@cloudflare/workers-types": latest
 catalogs:
@@ -27,8 +26,8 @@ catalogs:
     "@types/react": "^19"
     "@types/react-dom": "^19"
   drizzle:
-    drizzle-kit: ^1.0.0-rc.4
-    drizzle-orm: 1.0.0-rc.4
+    drizzle-kit: 1.0.0-rc.6
+    drizzle-orm: 1.0.0-rc.6
   hono:
     hono: latest
   tailwindcss:
@@ -38,25 +37,12 @@ catalogs:
     "@fumadocs/base-ui": ^16.15.17
     "fumadocs-ui": npm:@fumadocs/base-ui@16.15.17
     "fumadocs-core": ^16.15.17
-minimumReleaseAgeExclude:
-  - tsdown@0.22.1
-  - "@cloudflare/workers-types@5.20260930.2"
-  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-linux-arm@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-linux-x64@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261002.1"
-  - "@typescript/typescript-win32-x64@7.1.0-dev.20261002.1"
-  - typescript@7.1.0-dev.20261002.1
-  - vite@8.3.3
-  - cf@1.0.0-beta.20
 patchedDependencies:
   fumadocs-core: patches/fumadocs-core.patch
 
 overrides:
   "@types/hast": 3.0.5
-  drizzle-orm: 1.0.0-rc.4
+  drizzle-orm: 1.0.0-rc.6
   vite@*: "catalog:"
   vitest@*: "catalog:"
 peerDependencyRules:
