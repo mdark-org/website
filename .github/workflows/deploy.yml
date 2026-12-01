@@ -73,16 +73,10 @@ jobs:
           NODE
       - name: whoami
         run: pnpm run whoami
-      - name: migrate db
-        run: pnpm run migrate:${{ env.DEPLOY_ENV }}
-        working-directory: fuma
       - name: migrate pg
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: |
-          if [ -n "$DATABASE_URL" ]; then
-            pnpm run migrate:pg
-          fi
+        run: pnpm run migrate:pg
         working-directory: fuma
       - name: deploy to cloudflare worker
         run: pnpm run deploy:${{ env.DEPLOY_ENV }}
