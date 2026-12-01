@@ -116,17 +116,20 @@ export class SourceReadRepo implements ISourceReadRepo {
     if (syncRunId === null) return []
     const refs = await this.db.query.pageRef.findMany({
       columns: { url: true, datasourceId: true },
+      // Omitted keys are skipped; an explicit `undefined` value is rejected by drizzle-orm.
       where: {
         syncRunId,
-        datasourceId: query.datasourceId,
-        revision: query.rss
+        ...(query.datasourceId !== undefined ? { datasourceId: query.datasourceId } : {}),
+        ...(query.rss
           ? {
-              RAW: (revision) =>
-                this.ctx.backend === 'pg'
-                  ? sql`coalesce(${revision.metadata}->>'rss', 'true') not in ('false', '0')`
-                  : sql`coalesce(json_extract(${revision.metadata}, '$.rss'), 1) = 1`,
+              revision: {
+                RAW: (revision: typeof pageRevision) =>
+                  this.ctx.backend === 'pg'
+                    ? sql`coalesce(${revision.metadata}->>'rss', 'true') not in ('false', '0')`
+                    : sql`coalesce(json_extract(${revision.metadata}, '$.rss'), 1) = 1`,
+              },
             }
-          : undefined,
+          : {}),
       },
       with: { revision: { columns: revisionColumns, with: { content: options.content ? { columns: { markdown: true } } : false } } },
       orderBy: { publishedAt: 'desc', url: 'desc' },
