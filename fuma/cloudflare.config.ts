@@ -4,8 +4,11 @@ export default defineConfig(({ mode, isPreview }) => {
   console.log(`build ctx: mode:${mode}, preview:${isPreview}`);
   const isProd = !isPreview && mode === "production";
   const name = isProd ? "mdark" : "mdark-dev";
-  // preview env 需要显式提供 dbId，否则 d1 binding 会被忽略
-  const dbId = (!isProd ? "bd1cb192-f494-43c0-a1e7-4ba3528935f8" : "bd1cb192-f494-43c0-a1e7-4ba3528935f8");
+  // D1 is only kept for the legacy backend switch. Default is PostgreSQL.
+  const useD1 = process.env.DB_BACKEND === "d1";
+  const d1Id = isProd
+    ? "bd1cb192-f494-43c0-a1e7-4ba3528935f8"
+    : "8e3e8697-7153-472c-97b5-9e7c1ef352c2";
 
   return {
     worker: defineWorker({
@@ -42,8 +45,8 @@ export default defineConfig(({ mode, isPreview }) => {
         }),
       },
       env: {
-        DB: bindings.d1({ id: dbId }),
-        DB_BACKEND: bindings.text(process.env.DB_BACKEND === "d1" ? "d1" : "pg"),
+        ...(useD1 ? { DB: bindings.d1({ id: d1Id }) } : {}),
+        DB_BACKEND: bindings.text(useD1 ? "d1" : "pg"),
         HYPERDRIVE: bindings.hyperdrive({
           id: "1a93ae832a84450bb76f3f979f78a697",
           ...(process.env.DATABASE_URL ? { dev: { connectionString: process.env.DATABASE_URL } } : {}),
