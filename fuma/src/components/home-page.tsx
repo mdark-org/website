@@ -2,6 +2,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { config } from "@/config";
 import Link from "fumadocs-core/link";
 import PageItem from "@/components/page-item";
+import { StatusBadge } from "@/components/status-badge";
 import type { Page } from "@repo/source";
 
 const gridColor = "color-mix(in oklab, var(--color-fd-primary) 10%, transparent)";
@@ -34,6 +35,9 @@ export default function HomePage({ pages }: { pages: Page[] }) {
           >
             <h2 className="text-center text-2xl font-semibold sm:text-3xl">最近更新</h2>
             <Recent pages={pages} />
+          </div>
+          <div className="flex justify-center border-x border-t px-8 py-6">
+            <StatusBadge />
           </div>
         </div>
       </main>

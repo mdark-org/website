@@ -44,3 +44,6 @@ wrangler.jsonc
 .secret.*
 .env.*
 .vitest/
+
+# playwright mcp
+.playwright-mcp/
