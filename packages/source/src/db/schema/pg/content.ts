@@ -59,6 +59,9 @@ export const pageSection = mdarkSchema.table(
     headingId: text("heading_id"),
     headingTitle: text("heading_title"),
     content: text("content").notNull(),
+    // Denormalized from page_versions: revisions are immutable, and PGroonga
+    // needs the page title in the same row to weight it in one index.
+    pageTitle: text("page_title").notNull().default(""),
     ordinal: integer("ordinal").notNull(),
   },
   (t) => [
