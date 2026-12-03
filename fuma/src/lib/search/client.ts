@@ -1,5 +1,11 @@
 import type { SearchClient } from 'fumadocs-core/search/client'
 import { z } from 'zod'
+import { config } from '@/config'
+
+const endpoints: Record<typeof config.search.backend, string> = {
+  pg: '/api/search/pg',
+  algolia: '/api/search/algolia',
+}
 
 const results = z.array(z.object({
   id: z.string(), url: z.string(), type: z.enum(['page', 'heading', 'text']),
@@ -10,8 +16,9 @@ export function createSearchClient({ tag, enabled = true, fetcher = fetch }: {
   tag?: string; enabled?: boolean; fetcher?: typeof fetch
 } = {}): SearchClient & { cancel(): void } {
   let controller: AbortController | undefined
+  const endpoint = endpoints[config.search.backend]
   return {
-    deps: [tag, enabled],
+    deps: [config.search.backend, tag, enabled],
     cancel() { controller?.abort() },
     async search(query) {
       controller?.abort()
@@ -21,7 +28,7 @@ export function createSearchClient({ tag, enabled = true, fetcher = fetch }: {
       controller = current
       const params = new URLSearchParams({ q: query })
       if (tag) params.set('tag', tag)
-      const response = await fetcher(`/api/search?${params}`, { signal: current.signal, cache: 'no-store' })
+      const response = await fetcher(`${endpoint}?${params}`, { signal: current.signal, cache: 'no-store' })
       current.signal.throwIfAborted()
       if (!response.ok) throw new Error(`Search request failed (${response.status}).`)
       const data: unknown = await response.json()
