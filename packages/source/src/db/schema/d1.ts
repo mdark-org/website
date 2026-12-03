@@ -21,35 +21,37 @@ export const relationPart = defineRelationsPart(schema, (r) => ({
       from: r.syncRun.id,
       to: r.sourceHeads.syncRunId,
     }),
-    datasources: r.many.datasource({
+    runDatasources: r.many.runDatasource({
       from: r.syncRun.id,
-      to: r.datasource.syncRunId,
-    }),
-    pageRefs: r.many.pageRef({
-      from: r.syncRun.id,
-      to: r.pageRef.syncRunId,
+      to: r.runDatasource.syncRunId,
     }),
   },
-  datasource: {
+  runDatasource: {
     syncRun: r.one.syncRun({
-      from: r.datasource.syncRunId,
-      to: r.syncRun.id,
-    }),
-    // Match both keys so datasource queries cannot include refs from another run.
-    pageRefs: r.many.pageRef({
-      from: [r.datasource.syncRunId, r.datasource.id],
-      to: [r.pageRef.syncRunId, r.pageRef.datasourceId],
-    }),
-  },
-  pageRef: {
-    syncRun: r.one.syncRun({
-      from: r.pageRef.syncRunId,
+      from: r.runDatasource.syncRunId,
       to: r.syncRun.id,
       optional: false,
     }),
     datasource: r.one.datasource({
-      from: [r.pageRef.syncRunId, r.pageRef.datasourceId],
-      to: [r.datasource.syncRunId, r.datasource.id],
+      from: r.runDatasource.datasourceId,
+      to: r.datasource.id,
+      optional: false,
+    }),
+  },
+  datasource: {
+    runDatasources: r.many.runDatasource({
+      from: r.datasource.id,
+      to: r.runDatasource.datasourceId,
+    }),
+    pageRefs: r.many.pageRef({
+      from: r.datasource.id,
+      to: r.pageRef.datasourceId,
+    }),
+  },
+  pageRef: {
+    datasource: r.one.datasource({
+      from: r.pageRef.datasourceId,
+      to: r.datasource.id,
       optional: false,
     }),
     revision: r.one.pageRevision({

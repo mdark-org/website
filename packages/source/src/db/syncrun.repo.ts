@@ -66,19 +66,19 @@ export class SyncRunRepo {
   }
 
   /**
-   * Drops finished runs older than the cutoff together with the refs and
-   * datasource snapshots that point at them. Content rows (versions, bodies,
-   * sections) are shared between runs, so only those no remaining ref uses are
-   * deleted. The head run and unfinished runs are never pruned.
+   * Drops finished runs older than the cutoff together with their links and
+   * the snapshots no surviving run links any more. Content rows (versions,
+   * bodies, sections) are shared between snapshots, so only those no remaining
+   * ref uses are deleted. The head run and unfinished runs are never pruned.
    */
   async pruneRunsBefore(cutoff: Date): Promise<PruneResult> {
     const head = await this.getHead()
     const runIds = await this.expiredRunIds(cutoff, head?.syncRunId ?? null)
     if (runIds.length === 0) return { runs: 0, revisions: 0, sections: 0, bodies: 0 }
     if (this.ctx.backend === 'd1') {
-      return await this.pruneExpired(this.db, runIds)
+      return await this.pruneExpired(this.db, runIds, cutoff)
     }
-    return await this.db.transaction(async (tx) => this.pruneExpired(tx, runIds))
+    return await this.db.transaction(async (tx) => this.pruneExpired(tx, runIds, cutoff))
   }
 
   private async expiredRunIds(cutoff: Date, headRunId: number | null): Promise<number[]> {
@@ -86,19 +86,49 @@ export class SyncRunRepo {
     const rows = await this.db.select({ id: syncRun.id }).from(syncRun)
       .where(and(
         lt(syncRun.finishedAt, cutoff),
-        inArray(syncRun.status, ['succeeded', 'failed']),
+        inArray(syncRun.status, ['succeeded', 'unchanged', 'failed']),
         headRunId != null ? ne(syncRun.id, headRunId) : undefined,
       ))
     return rows.map((row) => row.id)
   }
 
-  private async pruneExpired(db: PruneClient, runIds: number[]): Promise<PruneResult> {
-    const { syncRun, pageRef, datasource, pageRevision, pageContent, pageSection } = this.ctx.tables
-    const candidates = await db.selectDistinct({ revisionId: pageRef.revisionId }).from(pageRef)
-      .where(inArray(pageRef.syncRunId, runIds))
+  private async pruneExpired(db: PruneClient, runIds: number[], cutoff: Date): Promise<PruneResult> {
+    const { syncRun, runDatasource, pageRef, datasource, pageRevision, pageContent, pageSection } = this.ctx.tables
 
-    await db.delete(pageRef).where(inArray(pageRef.syncRunId, runIds))
-    await db.delete(datasource).where(inArray(datasource.syncRunId, runIds))
+    // Snapshots published by the expired runs, plus snapshots that never got a
+    // link because an earlier attempt failed mid-write.
+    const linked = await db.selectDistinct({ datasourceId: runDatasource.datasourceId }).from(runDatasource)
+      .where(inArray(runDatasource.syncRunId, runIds))
+    const linkedIds = linked.map((row) => row.datasourceId)
+    const unlinked = await db.select({ id: datasource.id }).from(datasource)
+      .where(and(
+        lt(datasource.createdAt, cutoff),
+        notExists(db.select({ present: sql`1` }).from(runDatasource)
+          .where(eq(runDatasource.datasourceId, datasource.id))),
+      ))
+    const unlinkedIds = unlinked.map((row) => row.id)
+
+    const scopeIds = [...new Set([...linkedIds, ...unlinkedIds])]
+    const candidates = scopeIds.length === 0 ? [] : await db.selectDistinct({ revisionId: pageRef.revisionId }).from(pageRef)
+      .where(inArray(pageRef.datasourceId, scopeIds))
+
+    await db.delete(runDatasource).where(inArray(runDatasource.syncRunId, runIds))
+
+    // A snapshot still linked by another surviving run must keep its refs.
+    const alive = linkedIds.length === 0 ? [] : await db.selectDistinct({ datasourceId: runDatasource.datasourceId }).from(runDatasource)
+      .where(inArray(runDatasource.datasourceId, linkedIds))
+    const aliveSet = new Set(alive.map((row) => row.datasourceId))
+    const orphanIds = [...linkedIds.filter((id) => !aliveSet.has(id)), ...unlinkedIds]
+    for (const group of chunk(orphanIds, 500)) {
+      // Delete the row first and only strip refs of snapshots that really went,
+      // so a concurrent link can never lose its pages.
+      const deleted = await db.delete(datasource).where(inArray(datasource.id, group))
+        .returning({ id: datasource.id })
+      const deletedIds = deleted.map((row) => row.id)
+      if (deletedIds.length > 0) {
+        await db.delete(pageRef).where(inArray(pageRef.datasourceId, deletedIds))
+      }
+    }
     await db.delete(syncRun).where(inArray(syncRun.id, runIds))
 
     let revisions = 0
@@ -156,6 +186,16 @@ export class SyncRunRepo {
         set: { syncRunId: runId, searchSlot: slot, publishedAt: now },
       })
     await this.db.update(syncRun).set({ status: 'succeeded', finishedAt: now, error: null })
+      .where(and(eq(syncRun.id, runId), eq(syncRun.status, 'running')))
+  }
+
+  /**
+   * Marks a run as finished without publishing it. The run has no links and no
+   * refs, so pruning skips all cascades for it.
+   */
+  async completeUnchangedRun(runId: number): Promise<void> {
+    const { syncRun } = this.ctx.tables
+    await this.db.update(syncRun).set({ status: 'unchanged', finishedAt: new Date(), error: null })
       .where(and(eq(syncRun.id, runId), eq(syncRun.status, 'running')))
   }
 

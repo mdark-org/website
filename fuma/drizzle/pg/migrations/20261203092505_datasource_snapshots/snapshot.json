@@ -1,0 +1,630 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "68d11a95-8559-436c-b2ff-363e047d5921",
+  "prevIds": [
+    "16403bdb-95d7-4862-9eb4-d46475b09a53"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "mdark",
+        "run_datasources"
+      ],
+      "writes": [
+        "s|tbl|mdark.run_datasources",
+        "n|tbl|mdark.run_datasources",
+        "e|tbl|mdark.run_datasources",
+        "n|rel|mdark.run_datasources",
+        "n|type|mdark.run_datasources"
+      ],
+      "reads": [
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "page_ref",
+        "page_ref_run_url"
+      ],
+      "writes": [
+        "s|idx|mdark.page_ref_run_url",
+        "n|idx|mdark.page_ref_run_url",
+        "e|idx|mdark.page_ref_run_url",
+        "n|rel|mdark.page_ref_run_url"
+      ],
+      "reads": [
+        "n|tbl|mdark.page_ref",
+        "n|sch|mdark",
+        "e|col|mdark.page_ref.sync_run_id",
+        "e|col|mdark.page_ref.url"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|mdark.page_ref.sync_run_id.url"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "page_ref",
+        "page_ref_run_date_url"
+      ],
+      "writes": [
+        "s|idx|mdark.page_ref_run_date_url",
+        "n|idx|mdark.page_ref_run_date_url",
+        "e|idx|mdark.page_ref_run_date_url",
+        "n|rel|mdark.page_ref_run_date_url"
+      ],
+      "reads": [
+        "e|tbl|mdark.page_ref",
+        "n|sch|mdark",
+        "e|col|mdark.page_ref.sync_run_id",
+        "e|col|mdark.page_ref.published_at",
+        "e|col|mdark.page_ref.url"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "page_ref",
+        "page_ref_run_ds_date_url"
+      ],
+      "writes": [
+        "s|idx|mdark.page_ref_run_ds_date_url",
+        "n|idx|mdark.page_ref_run_ds_date_url",
+        "e|idx|mdark.page_ref_run_ds_date_url",
+        "n|rel|mdark.page_ref_run_ds_date_url"
+      ],
+      "reads": [
+        "e|tbl|mdark.page_ref",
+        "n|sch|mdark",
+        "e|col|mdark.page_ref.sync_run_id",
+        "e|col|mdark.page_ref.datasource_id",
+        "e|col|mdark.page_ref.published_at",
+        "e|col|mdark.page_ref.url"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "datasources",
+        "datasource_slug_run_index"
+      ],
+      "writes": [
+        "s|idx|mdark.datasource_slug_run_index",
+        "n|idx|mdark.datasource_slug_run_index",
+        "e|idx|mdark.datasource_slug_run_index",
+        "n|rel|mdark.datasource_slug_run_index"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark",
+        "e|col|mdark.datasources.slug",
+        "e|col|mdark.datasources.sync_run_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|mdark.datasources.slug.sync_run_id"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "datasources",
+        "created_at"
+      ],
+      "writes": [
+        "s|col|mdark.datasources.created_at",
+        "n|col|mdark.datasources.created_at",
+        "e|col|mdark.datasources.created_at"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "datasources",
+        "sort_order"
+      ],
+      "writes": [
+        "s|col|mdark.datasources.sort_order",
+        "n|col|mdark.datasources.sort_order",
+        "e|col|mdark.datasources.sort_order"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "datasources",
+        "sync_run_id"
+      ],
+      "writes": [
+        "s|col|mdark.datasources.sync_run_id",
+        "n|col|mdark.datasources.sync_run_id",
+        "e|col|mdark.datasources.sync_run_id"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "page_ref",
+        "sync_run_id"
+      ],
+      "writes": [
+        "s|col|mdark.page_ref.sync_run_id",
+        "n|col|mdark.page_ref.sync_run_id",
+        "e|col|mdark.page_ref.sync_run_id"
+      ],
+      "reads": [
+        "n|tbl|mdark.page_ref",
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "datasources",
+        "snapshot_hash"
+      ],
+      "writes": [
+        "s|colprop|mdark.datasources.snapshot_hash.notNull"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark",
+        "n|col|mdark.datasources.snapshot_hash"
+      ],
+      "sqlHash": "fb42fb87060a96f8"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "page_ref",
+        "page_ref_datasource_url"
+      ],
+      "writes": [
+        "s|idx|mdark.page_ref_datasource_url",
+        "n|idx|mdark.page_ref_datasource_url",
+        "e|idx|mdark.page_ref_datasource_url",
+        "n|rel|mdark.page_ref_datasource_url"
+      ],
+      "reads": [
+        "n|tbl|mdark.page_ref",
+        "n|sch|mdark",
+        "n|col|mdark.page_ref.datasource_id",
+        "n|col|mdark.page_ref.url"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "page_ref",
+        "page_ref_datasource_date_url"
+      ],
+      "writes": [
+        "s|idx|mdark.page_ref_datasource_date_url",
+        "n|idx|mdark.page_ref_datasource_date_url",
+        "e|idx|mdark.page_ref_datasource_date_url",
+        "n|rel|mdark.page_ref_datasource_date_url"
+      ],
+      "reads": [
+        "n|tbl|mdark.page_ref",
+        "n|sch|mdark",
+        "n|col|mdark.page_ref.datasource_id",
+        "n|col|mdark.page_ref.published_at",
+        "n|col|mdark.page_ref.url"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "datasources",
+        "datasource_slug_hash_index"
+      ],
+      "writes": [
+        "s|idx|mdark.datasource_slug_hash_index",
+        "n|idx|mdark.datasource_slug_hash_index",
+        "e|idx|mdark.datasource_slug_hash_index",
+        "n|rel|mdark.datasource_slug_hash_index"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark",
+        "n|col|mdark.datasources.slug",
+        "n|col|mdark.datasources.snapshot_hash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "run_datasources",
+        "run_datasources_run_datasource"
+      ],
+      "writes": [
+        "s|idx|mdark.run_datasources_run_datasource",
+        "n|idx|mdark.run_datasources_run_datasource",
+        "e|idx|mdark.run_datasources_run_datasource",
+        "n|rel|mdark.run_datasources_run_datasource"
+      ],
+      "reads": [
+        "n|tbl|mdark.run_datasources",
+        "n|sch|mdark",
+        "n|col|mdark.run_datasources.sync_run_id",
+        "n|col|mdark.run_datasources.datasource_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "run_datasources",
+        "run_datasources_datasource"
+      ],
+      "writes": [
+        "s|idx|mdark.run_datasources_datasource",
+        "n|idx|mdark.run_datasources_datasource",
+        "e|idx|mdark.run_datasources_datasource",
+        "n|rel|mdark.run_datasources_datasource"
+      ],
+      "reads": [
+        "n|tbl|mdark.run_datasources",
+        "n|sch|mdark",
+        "n|col|mdark.run_datasources.datasource_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "run_datasources",
+        "run_datasources_run_order"
+      ],
+      "writes": [
+        "s|idx|mdark.run_datasources_run_order",
+        "n|idx|mdark.run_datasources_run_order",
+        "e|idx|mdark.run_datasources_run_order",
+        "n|rel|mdark.run_datasources_run_order"
+      ],
+      "reads": [
+        "n|tbl|mdark.run_datasources",
+        "n|sch|mdark",
+        "n|col|mdark.run_datasources.sync_run_id",
+        "n|col|mdark.run_datasources.sort_order"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "name": "run_datasources",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "datasources",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "sync_run_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "datasource_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "sort_order",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "page_ref",
+        "name": "page_ref_datasource_url",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "datasource_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "url",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "page_ref",
+        "name": "page_ref_datasource_date_url",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "datasource_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "published_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "url",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "datasources",
+        "name": "datasource_slug_hash_index",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "snapshot_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "run_datasources_run_datasource",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sync_run_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "datasource_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "run_datasources_datasource",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "datasource_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "run_datasources",
+        "name": "run_datasources_run_order",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sync_run_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sort_order",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"mdark\",\"page_ref\",\"sync_run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"mdark\",\"datasources\",\"sort_order\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"mdark\",\"datasources\",\"sync_run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"mdark\",\"page_ref_run_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"mdark\",\"page_ref_run_date_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"mdark\",\"page_ref_run_ds_date_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"mdark\",\"datasource_slug_run_index\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"mdark\",\"datasources\",\"snapshot_hash\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

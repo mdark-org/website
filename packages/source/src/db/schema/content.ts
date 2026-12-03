@@ -30,16 +30,16 @@ export const pageRevision = sqliteTable('page_versions', {
 
 //
 
+// A page in a datasource snapshot. Runs share these rows by linking the
+// snapshot, so a run never copies refs.
 export const pageRef = sqliteTable('page_ref', {
-  syncRunId: integer('sync_run_id').notNull(),
   datasourceId: integer('datasource_id').notNull(),
   revisionId: text('revision_id').notNull(),
   url: text('url').notNull(),
   publishedAt: integer('published_at', { mode: 'timestamp' }).notNull().defaultNow(),
 }, (t) => [
-  // One ref per page per run. Reads always resolve the current head run, so
-  // this index serves both the run lookup and the exact (run, url) lookup.
-  uniqueIndex('page_ref_run_url').on(t.syncRunId, t.url),
+  uniqueIndex('page_ref_datasource_url').on(t.datasourceId, t.url),
+  index('page_ref_datasource_date_url').on(t.datasourceId, t.publishedAt, t.url),
 ])
 
 

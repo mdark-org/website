@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b095c4e4-be53-42d9-8bc2-4ed95bff30d3",
+  "prevIds": [
+    "65cf41d1-e1f5-4653-9000-6e572c20f05f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "page_sections",
+        "page_title"
+      ],
+      "writes": [
+        "s|col|mdark.page_sections.page_title",
+        "n|col|mdark.page_sections.page_title",
+        "e|col|mdark.page_sections.page_title"
+      ],
+      "reads": [
+        "n|tbl|mdark.page_sections",
+        "n|sch|mdark"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "page_sections",
+        "name": "page_title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

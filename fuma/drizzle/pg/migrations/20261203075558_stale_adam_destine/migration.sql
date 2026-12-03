@@ -1,0 +1,1 @@
+ALTER TABLE "mdark"."datasources" ADD COLUMN "snapshot_hash" text;

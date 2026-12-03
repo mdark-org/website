@@ -2,6 +2,7 @@ import { and, eq, inArray, notExists, sql } from 'drizzle-orm'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { asSourceDb, type SourceDbInput } from '../db'
 import { pageContent, pageRef, pageRevision, pageSection } from '../db/schema/pg/content'
+import { runDatasource } from '../db/schema/pg/sync'
 import { parsePageSections } from '../sync/sections'
 import { chunk } from '../utils/chunk'
 
@@ -27,13 +28,14 @@ export async function indexRunSections(input: SourceDbInput, runId: number): Pro
     pageTitle: pageRevision.title,
     markdown: pageContent.markdown,
   }).from(pageRef)
+    .innerJoin(runDatasource, and(
+      eq(runDatasource.datasourceId, pageRef.datasourceId),
+      eq(runDatasource.syncRunId, runId),
+    ))
     .innerJoin(pageRevision, eq(pageRevision.revisionId, pageRef.revisionId))
     .innerJoin(pageContent, eq(pageContent.hash, pageRevision.contentHash))
-    .where(and(
-      eq(pageRef.syncRunId, runId),
-      notExists(db.select({ present: sql`1` }).from(pageSection)
-        .where(eq(pageSection.revisionId, pageRef.revisionId))),
-    ))
+    .where(notExists(db.select({ present: sql`1` }).from(pageSection)
+      .where(eq(pageSection.revisionId, pageRef.revisionId))))
 
   const revisions = new Map(pending.map((item) => [item.revisionId, item]))
   let sections = 0

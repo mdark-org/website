@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d558ee3b-e244-4295-b490-ab04e2e5a6ea",
+  "prevIds": [
+    "b095c4e4-be53-42d9-8bc2-4ed95bff30d3"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "datasources",
+        "snapshot_hash"
+      ],
+      "writes": [
+        "s|col|mdark.datasources.snapshot_hash",
+        "n|col|mdark.datasources.snapshot_hash",
+        "e|col|mdark.datasources.snapshot_hash"
+      ],
+      "reads": [
+        "n|tbl|mdark.datasources",
+        "n|sch|mdark"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "datasources",
+        "name": "snapshot_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

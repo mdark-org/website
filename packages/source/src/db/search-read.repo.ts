@@ -52,7 +52,7 @@ export class SearchReadRepo {
 
   async resolveSections(syncRunId: number, ids: number[]): Promise<SearchSectionResult[]> {
     if (ids.length === 0) return []
-    const { pageRef, pageRevision, pageSection } = this.ctx.tables
+    const { pageRef, pageRevision, pageSection, runDatasource } = this.ctx.tables
     const rows: SearchSectionResult[] = await this.db.select({
       id: pageSection.id,
       revisionId: pageSection.revisionId,
@@ -63,31 +63,39 @@ export class SearchReadRepo {
       pageTitle: pageRevision.title,
       url: pageRef.url,
     }).from(pageSection)
-      .innerJoin(pageRef, and(
-        eq(pageRef.revisionId, pageSection.revisionId),
-        eq(pageRef.syncRunId, syncRunId),
+      .innerJoin(pageRevision, eq(pageRevision.revisionId, pageSection.revisionId))
+      .innerJoin(pageRef, eq(pageRef.revisionId, pageSection.revisionId))
+      .innerJoin(runDatasource, and(
+        eq(runDatasource.datasourceId, pageRef.datasourceId),
+        eq(runDatasource.syncRunId, syncRunId),
       ))
       .where(inArray(pageSection.id, ids))
     return rows
   }
 
   async listSearchSectionKeys(runId: number) {
-    const { pageRef, pageSection } = this.ctx.tables
+    const { pageRef, pageSection, runDatasource } = this.ctx.tables
     return this.db.select({ sectionId: pageSection.id, revisionId: pageSection.revisionId })
       .from(pageRef)
+      .innerJoin(runDatasource, and(
+        eq(runDatasource.datasourceId, pageRef.datasourceId),
+        eq(runDatasource.syncRunId, runId),
+      ))
       .innerJoin(pageSection, eq(pageSection.revisionId, pageRef.revisionId))
-      .where(eq(pageRef.syncRunId, runId))
   }
 
   async listSearchFiles(runId: number) {
-    const { pageRef } = this.ctx.tables
+    const { pageRef, runDatasource } = this.ctx.tables
     return this.db.select({ revisionId: pageRef.revisionId })
       .from(pageRef)
-      .where(eq(pageRef.syncRunId, runId))
+      .innerJoin(runDatasource, and(
+        eq(runDatasource.datasourceId, pageRef.datasourceId),
+        eq(runDatasource.syncRunId, runId),
+      ))
   }
 
   async getSearchFiles(runId: number, fileHashes: string[]) {
-    const { datasource, pageContent, pageRef, pageRevision } = this.ctx.tables
+    const { datasource, pageContent, pageRef, pageRevision, runDatasource } = this.ctx.tables
     const unique = [...new Set(fileHashes)]
     const groups = this.ctx.backend === 'd1' ? chunkD1Columns(unique, 1) : chunk(unique, 500)
     const rows = await Promise.all(groups.map((group) => {
@@ -103,14 +111,18 @@ export class SearchReadRepo {
       }).from(pageRef)
         .innerJoin(pageRevision, eq(pageRevision.revisionId, pageRef.revisionId))
         .innerJoin(pageContent, eq(pageContent.hash, pageRevision.contentHash))
-        .innerJoin(datasource, and(eq(datasource.id, pageRef.datasourceId), eq(datasource.syncRunId, pageRef.syncRunId)))
-        .where(and(eq(pageRef.syncRunId, runId), inArray(pageRevision.revisionId, group)))
+        .innerJoin(runDatasource, and(
+          eq(runDatasource.datasourceId, pageRef.datasourceId),
+          eq(runDatasource.syncRunId, runId),
+        ))
+        .innerJoin(datasource, eq(datasource.id, pageRef.datasourceId))
+        .where(inArray(pageRevision.revisionId, group))
     }))
     return rows.flat()
   }
 
   async getSearchSections(runId: number, sectionIds: number[]) {
-    const { datasource, pageRef, pageRevision, pageSection } = this.ctx.tables
+    const { datasource, pageRef, pageRevision, pageSection, runDatasource } = this.ctx.tables
     return this.db.select({
       id: pageSection.id,
       revisionId: pageSection.revisionId,
@@ -124,8 +136,12 @@ export class SearchReadRepo {
     }).from(pageRef)
       .innerJoin(pageRevision, eq(pageRevision.revisionId, pageRef.revisionId))
       .innerJoin(pageSection, eq(pageSection.revisionId, pageRef.revisionId))
-      .innerJoin(datasource, and(eq(datasource.id, pageRef.datasourceId), eq(datasource.syncRunId, pageRef.syncRunId)))
-      .where(and(eq(pageRef.syncRunId, runId), inArray(pageSection.id, sectionIds)))
+      .innerJoin(runDatasource, and(
+        eq(runDatasource.datasourceId, pageRef.datasourceId),
+        eq(runDatasource.syncRunId, runId),
+      ))
+      .innerJoin(datasource, eq(datasource.id, pageRef.datasourceId))
+      .where(inArray(pageSection.id, sectionIds))
   }
 
   /**
@@ -177,9 +193,11 @@ export class SearchReadRepo {
              r.published_at as "publishedAt"
       from mdark.page_sections s
       join mdark.page_ref r
-        on r.revision_id = s.revision_id and r.sync_run_id = ${syncRunId}
+        on r.revision_id = s.revision_id
+      join mdark.run_datasources rd
+        on rd.datasource_id = r.datasource_id and rd.sync_run_id = ${syncRunId}
       join mdark.datasources d
-        on d.id = r.datasource_id and d.sync_run_id = r.sync_run_id
+        on d.id = r.datasource_id
       where ${match}
         and (${tag ?? null}::text is null or d.slug = ${tag ?? null})
       order by pgroonga_score(s.tableoid, s.ctid) desc, r.published_at desc
