@@ -48,7 +48,9 @@ export default defineConfig(({ mode, isPreview }) => {
         ...(useD1 ? { DB: bindings.d1({ id: d1Id }) } : {}),
         DB_BACKEND: bindings.text(useD1 ? "d1" : "pg"),
         HYPERDRIVE: bindings.hyperdrive({
-          id: "1a93ae832a84450bb76f3f979f78a697",
+          id: isProd
+            ? "1a93ae832a84450bb76f3f979f78a697"
+            : "e5b3c3089ab743819971505e42693d1d",
           ...(process.env.DATABASE_URL ? { dev: { connectionString: process.env.DATABASE_URL } } : {}),
         }),
         AI_SEARCH: bindings.aiSearchNamespace({ namespace: "mdark", dev: { remote: true } }),
