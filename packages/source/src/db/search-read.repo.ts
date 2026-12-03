@@ -169,9 +169,9 @@ export class SearchReadRepo {
              s.page_title as "pageTitle",
              r.url,
              d.slug as "tag",
-             coalesce(nullif(array_to_string(pgroonga_snippet_html(s.content,
-               pgroonga_query_extract_keywords(${query}), 30), ' … '), ''),
-               pgroonga_highlight_html(left(s.content, 160),
+             coalesce(nullif(array_to_string((pgroonga_snippet_html(s.content,
+               pgroonga_query_extract_keywords(${query}), 300))[1:2], ' … '), ''),
+               pgroonga_highlight_html(left(s.content, 300),
                  pgroonga_query_extract_keywords(${query}))) as "content",
              pgroonga_score(s.tableoid, s.ctid) as "score",
              r.published_at as "publishedAt"
