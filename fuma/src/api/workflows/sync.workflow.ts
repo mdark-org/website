@@ -4,7 +4,7 @@ import { SourceSyncError, SourceWriteRepo, syncDatasource } from '@repo/source/s
 import { createDatasources, createDevDatasource } from '@/datasource'
 import type { Env, SyncParams } from '@/worker'
 import { createSourceDB } from '@/lib/db/db'
-import { SyncRunRepo } from "@repo/source/sync";
+import { pruneCutoff, SyncRunRepo } from "@repo/source/sync";
 
 function describeError(error: unknown): string {
   if (!(error instanceof Error)) return String(error)
@@ -65,7 +65,7 @@ export class SourceSyncWorkflow extends WorkflowEntrypoint<Env, SyncParams> {
       // 清理是尽力而为：内容已经发布，清理失败不应把 run 标记为失败。
       await step.do('prune-old-runs', async () => {
         try {
-          await runRepo.pruneRuns()
+          await runRepo.pruneRunsBefore(pruneCutoff())
         } catch (error) {
           console.error('prune-old-runs failed', error)
         }

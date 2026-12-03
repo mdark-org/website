@@ -1,5 +1,5 @@
 import handler from "@tanstack/react-start/server-entry";
-import { SyncRunRepo } from "@repo/source";
+import { pruneCutoff, SyncRunRepo } from "@repo/source";
 import { createSourceDB } from "./lib/db/db";
 import { createDatasources, createDevDatasource } from "./datasource";
 
@@ -7,6 +7,14 @@ export default {
   fetch: handler.fetch,
   async scheduled(_controller: ScheduledController, env: Env) {
     const repo = new SyncRunRepo(createSourceDB(env));
+    // Prune first so a failed prune never blocks the new run; it also keeps
+    // cleanup working when no sync workflow runs.
+    try {
+      const pruned = await repo.pruneRunsBefore(pruneCutoff());
+      console.log("Scheduled prune finished", pruned);
+    } catch (error) {
+      console.error("Scheduled prune failed", error);
+    }
     const ds = env.NODE_ENV === "production" ? createDatasources(env) : createDevDatasource(env);
     const run = await repo.createRun(ds.map((source) => source.id));
     const workflowId = `sync-${env.NODE_ENV}-${run.id}`;

@@ -1,11 +1,26 @@
-import { and, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, ne, notExists, sql } from 'drizzle-orm'
 import { asSourceDb, type SourceDatabase, type SourceDbInput } from './index'
+import { chunk } from '../utils/chunk'
 import type { DB, syncRun } from './schema'
 
 export const SOURCE_HEAD_ID = 'current'
 
-/** Head plus predecessors: enough for any still-running index workflow. */
-export const RETAIN_RUNS = 8
+/** Runs older than this are pruned together with their refs and orphaned content. */
+export const PRUNE_RETENTION_DAYS = 7
+
+export function pruneCutoff(days: number = PRUNE_RETENTION_DAYS): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+}
+
+export type PruneResult = {
+  runs: number
+  revisions: number
+  sections: number
+  bodies: number
+}
+
+/** The slice of the database client that pruning needs; a transaction satisfies it too. */
+type PruneClient = Pick<DB, 'select' | 'selectDistinct' | 'delete'>
 
 export class SourceSyncError extends Error {
   override name = 'SourceSyncError'
@@ -51,26 +66,66 @@ export class SyncRunRepo {
   }
 
   /**
-   * Drops page refs and datasource snapshots that no read path can reach.
-   * Public reads serve only the head run; older runs stay briefly so an
-   * in-flight index workflow can finish against its own snapshot.
+   * Drops finished runs older than the cutoff together with the refs and
+   * datasource snapshots that point at them. Content rows (versions, bodies,
+   * sections) are shared between runs, so only those no remaining ref uses are
+   * deleted. The head run and unfinished runs are never pruned.
    */
-  async pruneRuns(retain: number = RETAIN_RUNS): Promise<void> {
-    const { datasource, pageRef } = this.ctx.tables
+  async pruneRunsBefore(cutoff: Date): Promise<PruneResult> {
     const head = await this.getHead()
-    if (!head?.syncRunId) return
-    const cutoff = head.syncRunId - (retain - 1)
+    const runIds = await this.expiredRunIds(cutoff, head?.syncRunId ?? null)
+    if (runIds.length === 0) return { runs: 0, revisions: 0, sections: 0, bodies: 0 }
     if (this.ctx.backend === 'd1') {
-      await this.db.batch([
-        this.db.delete(pageRef).where(lt(pageRef.syncRunId, cutoff)),
-        this.db.delete(datasource).where(lt(datasource.syncRunId, cutoff)),
-      ])
-      return
+      return await this.pruneExpired(this.db, runIds)
     }
-    await this.db.transaction(async (tx) => {
-      await tx.delete(pageRef).where(lt(pageRef.syncRunId, cutoff))
-      await tx.delete(datasource).where(lt(datasource.syncRunId, cutoff))
-    })
+    return await this.db.transaction(async (tx) => this.pruneExpired(tx, runIds))
+  }
+
+  private async expiredRunIds(cutoff: Date, headRunId: number | null): Promise<number[]> {
+    const { syncRun } = this.ctx.tables
+    const rows = await this.db.select({ id: syncRun.id }).from(syncRun)
+      .where(and(
+        lt(syncRun.finishedAt, cutoff),
+        inArray(syncRun.status, ['succeeded', 'failed']),
+        headRunId != null ? ne(syncRun.id, headRunId) : undefined,
+      ))
+    return rows.map((row) => row.id)
+  }
+
+  private async pruneExpired(db: PruneClient, runIds: number[]): Promise<PruneResult> {
+    const { syncRun, pageRef, datasource, pageRevision, pageContent, pageSection } = this.ctx.tables
+    const candidates = await db.selectDistinct({ revisionId: pageRef.revisionId }).from(pageRef)
+      .where(inArray(pageRef.syncRunId, runIds))
+
+    await db.delete(pageRef).where(inArray(pageRef.syncRunId, runIds))
+    await db.delete(datasource).where(inArray(datasource.syncRunId, runIds))
+    await db.delete(syncRun).where(inArray(syncRun.id, runIds))
+
+    let revisions = 0
+    let sections = 0
+    for (const group of chunk(candidates.map((row) => row.revisionId), 1000)) {
+      // Re-check after the refs are gone: a revision still used by another run
+      // must survive, only the rest is content nobody can reach.
+      const aliveRows = await db.selectDistinct({ revisionId: pageRef.revisionId }).from(pageRef)
+        .where(inArray(pageRef.revisionId, group))
+      const alive = new Set(aliveRows.map((row) => row.revisionId))
+      const orphans = group.filter((revisionId) => !alive.has(revisionId))
+      if (orphans.length === 0) continue
+
+      const deletedSections = await db.delete(pageSection)
+        .where(inArray(pageSection.revisionId, orphans))
+        .returning({ id: pageSection.id })
+      await db.delete(pageRevision).where(inArray(pageRevision.revisionId, orphans))
+      revisions += orphans.length
+      sections += deletedSections.length
+    }
+
+    const deletedBodies = await db.delete(pageContent)
+      .where(notExists(db.select({ present: sql`1` }).from(pageRevision)
+        .where(eq(pageRevision.contentHash, pageContent.hash))))
+      .returning({ hash: pageContent.hash })
+
+    return { runs: runIds.length, revisions, sections, bodies: deletedBodies.length }
   }
 
   /**
