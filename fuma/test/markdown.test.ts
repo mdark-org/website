@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { renderMarkdown } from '../src/lib/markdown.ts';
 
@@ -7,15 +6,15 @@ test('heading anchors match the TOC and reset for each document', async () => {
   const content = '# Intro\n\n## Repeat\n\n## Repeat\n\n## Custom [#custom]';
   const first = await renderMarkdown(content);
   const second = await renderMarkdown(content);
-  assert.deepEqual(first.toc, [
+  expect(first.toc).toEqual([
     { title: 'Intro', url: '#intro', depth: 1 },
     { title: 'Repeat', url: '#repeat', depth: 2 },
     { title: 'Repeat', url: '#repeat-1', depth: 2 },
     { title: 'Custom', url: '#custom', depth: 2 },
   ]);
-  assert.deepEqual(second.toc, first.toc);
+  expect(second.toc).toEqual(first.toc);
   const html = renderToStaticMarkup(first.body);
-  for (const item of first.toc) assert.ok(html.includes(`id="${item.url.slice(1)}"`));
+  for (const item of first.toc) expect(html).toContain(`id="${item.url.slice(1)}"`);
 });
 
 test('renders GFM, links, images and fenced code without code generation', async () => {
@@ -27,19 +26,19 @@ test('renders GFM, links, images and fenced code without code generation', async
     '{notJavaScript()} <Video />',
   ].join('\n'));
   const html = renderToStaticMarkup(body);
-  assert.match(html, /<table>/);
-  assert.match(html, /type="checkbox"/);
-  assert.match(html, /<del>Removed<\/del>/);
-  assert.match(html, /href="https:\/\/example.com"/);
-  assert.match(html, /src="\/image\/test.png"/);
-  assert.match(html, /class="shiki shiki-themes/);
-  assert.match(html, /&lt;tag&gt;/);
-  assert.match(html, /\{notJavaScript\(\)\}/);
-  assert.doesNotMatch(html, /<Video/);
+  expect(html).toMatch(/<table>/);
+  expect(html).toMatch(/type="checkbox"/);
+  expect(html).toMatch(/<del>Removed<\/del>/);
+  expect(html).toMatch(/href="https:\/\/example.com"/);
+  expect(html).toMatch(/src="\/image\/test.png"/);
+  expect(html).toMatch(/class="shiki shiki-themes/);
+  expect(html).toMatch(/&lt;tag&gt;/);
+  expect(html).toMatch(/\{notJavaScript\(\)\}/);
+  expect(html).not.toMatch(/<Video/);
 });
 
 test('empty documents have an empty TOC', async () => {
   const result = await renderMarkdown('');
-  assert.deepEqual(result.toc, []);
-  assert.equal(renderToStaticMarkup(result.body), '');
+  expect(result.toc).toEqual([]);
+  expect(renderToStaticMarkup(result.body)).toBe('');
 });

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "start": "vp preview",
     "db:gen": "pnpm drizzle-kit generate && node scripts/sync-d1-migration.ts",
     "migrate:local": "cf d1 migrations apply 8e3e8697-7153-472c-97b5-9e7c1ef352c2 --local --dir drizzle/d1",
@@ -63,6 +65,7 @@
     "drizzle-kit": "catalog:drizzle",
     "react-medium-image-zoom": "^5.4.5",
     "tailwindcss": "catalog:tailwindcss",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }
