@@ -31,19 +31,19 @@ export const pageRevision = mdarkSchema.table(
   ],
 );
 
-// A page in a datasource snapshot. Runs share these rows by linking the
-// snapshot, so a run never copies refs.
 export const pageRef = mdarkSchema.table(
   "page_ref",
   {
+    syncRunId: integer("sync_run_id").notNull(),
     datasourceId: integer("datasource_id").notNull(),
     revisionId: text("revision_id").notNull(),
     url: text("url").notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("page_ref_datasource_url").on(t.datasourceId, t.url),
-    index("page_ref_datasource_date_url").on(t.datasourceId, t.publishedAt, t.url),
+    uniqueIndex("page_ref_run_url").on(t.syncRunId, t.url),
+    index("page_ref_run_date_url").on(t.syncRunId, t.publishedAt, t.url),
+    index("page_ref_run_ds_date_url").on(t.syncRunId, t.datasourceId, t.publishedAt, t.url),
   ],
 );
 

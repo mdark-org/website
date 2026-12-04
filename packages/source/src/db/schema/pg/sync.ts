@@ -17,37 +17,21 @@ export const syncRun = mdarkSchema.table(
   (t) => [index("sync_runs_status_created").on(t.status, t.createdAt)],
 );
 
-// Immutable datasource snapshot, shared by every run that links it. The hash
-// covers metadata, tree and refs, so equal hashes mean equal content.
+// A datasource snapshot belongs to one sync run.
 export const datasource = mdarkSchema.table(
   "datasources",
   {
     id: serial("id").primaryKey(),
     slug: text("slug").notNull(),
-    snapshotHash: text("snapshot_hash").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     icon: text("icon"),
     mountedPath: text("mounted_path").notNull(),
+    sortOrder: integer("sort_order").notNull(),
     tree: jsonb("tree").$type<Folder>(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    syncRunId: integer("sync_run_id"),
   },
-  (t) => [uniqueIndex("datasource_slug_hash_index").on(t.slug, t.snapshotHash)],
-);
-
-// A run's manifest: the datasource snapshots it publishes.
-export const runDatasource = mdarkSchema.table(
-  "run_datasources",
-  {
-    syncRunId: integer("sync_run_id").notNull(),
-    datasourceId: integer("datasource_id").notNull(),
-    sortOrder: integer("sort_order").notNull().default(0),
-  },
-  (t) => [
-    uniqueIndex("run_datasources_run_datasource").on(t.syncRunId, t.datasourceId),
-    index("run_datasources_datasource").on(t.datasourceId),
-    index("run_datasources_run_order").on(t.syncRunId, t.sortOrder),
-  ],
+  (t) => [uniqueIndex("datasource_slug_run_index").on(t.slug, t.syncRunId)],
 );
 
 // Current published content run and its matching AI Search slot.

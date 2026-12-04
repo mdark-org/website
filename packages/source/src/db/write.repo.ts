@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { asSourceDb, type SourceDatabase, type SourceDbInput } from './index'
 import type { DB } from './schema'
 import type { pageContent, pageRef, pageRevision } from './schema/content'
@@ -12,12 +12,23 @@ export class SourceSyncError extends Error {
 }
 
 export type DatasourceSnapshot = {
-  datasource: Omit<typeof syncDatasource.$inferInsert, 'id' | 'snapshotHash' | 'createdAt'>
-  /** Content hash of metadata, tree and refs; see `snapshotHash`. */
-  hash: string
+  datasource: Omit<typeof syncDatasource.$inferInsert, 'id' | 'syncRunId'>
   bodies: (typeof pageContent.$inferInsert)[]
   revisions: (typeof pageRevision.$inferInsert)[]
   refs: Pick<typeof pageRef.$inferInsert, 'revisionId' | 'url' | 'publishedAt'>[]
+}
+
+/**
+ * JSON with sorted keys. Trees come from the builder in one order and from
+ * jsonb in another, so plain JSON.stringify cannot compare them.
+ */
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  const record = value as Record<string, unknown>
+  const entries = Object.keys(record).sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+  return `{${entries.join(',')}}`
 }
 
 export class SourceWriteRepo {
@@ -30,41 +41,70 @@ export class SourceWriteRepo {
   }
 
   /**
-   * True when the base run links a datasource with the same content hash.
-   * The hash covers metadata, tree and every (url, revision) pair, so one
-   * string comparison replaces reading and diffing all refs.
+   * True when the base run holds an identical datasource row. Trees are
+   * compared canonically and refs by (url, revision); revision ids already
+   * cover the page content.
    */
   async datasourceUnchanged(baseRunId: number, snapshot: DatasourceSnapshot): Promise<boolean> {
-    const { datasource, runDatasource } = this.ctx.tables
-    const [existing] = await this.db.select({ snapshotHash: datasource.snapshotHash })
-      .from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(and(eq(runDatasource.syncRunId, baseRunId), eq(datasource.slug, snapshot.datasource.slug)))
+    const { datasource, pageRef } = this.ctx.tables
+    const [base] = await this.db.select().from(datasource)
+      .where(and(eq(datasource.syncRunId, baseRunId), eq(datasource.slug, snapshot.datasource.slug)))
       .limit(1)
-    return existing?.snapshotHash != null && existing.snapshotHash === snapshot.hash
+    if (!base) return false
+
+    const ds = snapshot.datasource
+    if (base.name !== ds.name
+      || base.description !== ds.description
+      || (base.icon ?? null) !== (ds.icon ?? null)
+      || base.mountedPath !== ds.mountedPath
+      || base.sortOrder !== ds.sortOrder
+      || canonicalJson(base.tree) !== canonicalJson(ds.tree)) {
+      return false
+    }
+
+    const baseRefs = await this.db.select({ url: pageRef.url, revisionId: pageRef.revisionId })
+      .from(pageRef)
+      .where(eq(pageRef.datasourceId, base.id))
+    if (baseRefs.length !== snapshot.refs.length) return false
+    const revisions = new Map(baseRefs.map((ref) => [ref.url, ref.revisionId]))
+    return snapshot.refs.every((ref) => revisions.get(ref.url) === ref.revisionId)
   }
 
   /**
-   * Links a datasource snapshot already published by the base run into a new
-   * run. Used when another datasource changed: the run still needs a complete
-   * manifest, and one link row is the whole cost.
+   * Copies a datasource the base run already holds into a new run. A published
+   * run needs a complete datasource set, and an unchanged datasource is copied
+   * row for row instead of being rebuilt and rewritten.
    */
-  async linkDatasourceFromRun(baseRunId: number, runId: number, slug: string, sortOrder: number): Promise<void> {
-    const { datasource, runDatasource } = this.ctx.tables
-    const [source] = await this.db.select({ datasourceId: runDatasource.datasourceId })
-      .from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(and(eq(runDatasource.syncRunId, baseRunId), eq(datasource.slug, slug)))
+  async copyDatasourceFromRun(baseRunId: number, runId: number, slug: string, sortOrder: number): Promise<void> {
+    const { datasource, pageRef } = this.ctx.tables
+    const [base] = await this.db.select().from(datasource)
+      .where(and(eq(datasource.syncRunId, baseRunId), eq(datasource.slug, slug)))
       .limit(1)
-    if (!source) throw new SourceSyncError(`Datasource "${slug}" is missing from run ${baseRunId}.`)
-    await this.db.insert(runDatasource)
-      .values({ syncRunId: runId, datasourceId: source.datasourceId, sortOrder })
-      .onConflictDoNothing()
+    if (!base) throw new SourceSyncError(`Datasource "${slug}" is missing from run ${baseRunId}.`)
+
+    const [inserted] = await this.db.insert(datasource).values({
+      slug: base.slug,
+      name: base.name,
+      description: base.description,
+      icon: base.icon,
+      mountedPath: base.mountedPath,
+      sortOrder,
+      tree: base.tree,
+      syncRunId: runId,
+    }).onConflictDoNothing().returning({ id: datasource.id })
+    const datasourceId = inserted?.id ?? await this.findDatasourceId(runId, slug)
+
+    const refs = await this.db.select({
+      revisionId: pageRef.revisionId,
+      url: pageRef.url,
+      publishedAt: pageRef.publishedAt,
+    }).from(pageRef).where(eq(pageRef.datasourceId, base.id))
+    await this.insertRefs(runId, datasourceId, refs)
   }
 
-  async writeDatasource(runId: number, snapshot: DatasourceSnapshot, sortOrder: number): Promise<{ datasourceId: number; pages: number }> {
-    const { datasource, pageContent, pageRef, pageRevision, runDatasource } = this.ctx.tables
-    const { bodies, revisions, refs, datasource: ds, hash } = snapshot
+  async writeDatasource(runId: number, snapshot: DatasourceSnapshot): Promise<{ datasourceId: number; pages: number }> {
+    const { datasource, pageContent, pageRef, pageRevision } = this.ctx.tables
+    const { bodies, revisions, refs, datasource: ds } = snapshot
     const bodyGroups = this.ctx.backend === 'd1' ? chunkD1Columns(bodies, 2) : chunk(bodies, 200)
     for (const group of bodyGroups) {
       await this.db.insert(pageContent).values(group).onConflictDoNothing()
@@ -75,61 +115,45 @@ export class SourceWriteRepo {
       await this.db.insert(pageRevision).values(group).onConflictDoNothing()
     }
 
-    const [inserted] = await this.db.insert(datasource).values({ ...ds, snapshotHash: hash })
+    const [inserted] = await this.db.insert(datasource).values({ ...ds, syncRunId: runId })
       .onConflictDoNothing()
       .returning({ id: datasource.id })
-    const datasourceId = inserted?.id ?? await this.findDatasourceId(ds.slug, hash)
-
-    // An earlier attempt can leave a snapshot row without all of its refs when
-    // the step failed mid-write. Upserting heals it; never assume a reused
-    // snapshot is complete just because its row exists.
-    if (refs.length > 0) {
-      const rows = refs.map((ref) => ({ ...ref, datasourceId }))
-      if (this.ctx.backend === 'd1') {
-        const statements = chunkD1Columns(rows, 4).map((group) => this.db.insert(pageRef).values(group).onConflictDoNothing())
-        // @ts-ignore drizzle D1 batch expects a non-empty tuple
-        await this.db.batch(statements)
-      } else {
-        await this.db.transaction(async (tx) => {
-          for (const group of chunk(rows, 1000)) {
-            await tx.insert(pageRef).values(group).onConflictDoNothing()
-          }
-        })
-      }
-    }
-
-    // A retried step can leave a link to an older snapshot of the same slug.
-    await this.replaceRunDatasource(runId, datasourceId, ds.slug)
-    await this.db.insert(runDatasource)
-      .values({ syncRunId: runId, datasourceId, sortOrder })
-      .onConflictDoNothing()
+    // A retried step can find the row it wrote before it failed.
+    const datasourceId = inserted?.id ?? await this.findDatasourceId(runId, ds.slug)
+    await this.insertRefs(runId, datasourceId, refs)
 
     return { datasourceId, pages: refs.length }
   }
 
-  private async findDatasourceId(slug: string, hash: string): Promise<number> {
+  private async insertRefs(
+    runId: number,
+    datasourceId: number,
+    refs: Pick<typeof pageRef.$inferInsert, 'revisionId' | 'url' | 'publishedAt'>[],
+  ): Promise<void> {
+    const { pageRef } = this.ctx.tables
+    if (refs.length === 0) return
+    const rows = refs.map((ref) => ({ ...ref, syncRunId: runId, datasourceId }))
+    if (this.ctx.backend === 'd1') {
+      const statements = chunkD1Columns(rows, 6).map((group) =>
+        this.db.insert(pageRef).values(group).onConflictDoNothing(),
+      )
+      // @ts-ignore drizzle D1 batch expects a non-empty tuple
+      await this.db.batch(statements)
+    } else {
+      await this.db.transaction(async (tx) => {
+        for (const group of chunk(rows, 1000)) {
+          await tx.insert(pageRef).values(group).onConflictDoNothing()
+        }
+      })
+    }
+  }
+
+  private async findDatasourceId(runId: number, slug: string): Promise<number> {
     const { datasource } = this.ctx.tables
     const [row] = await this.db.select({ id: datasource.id }).from(datasource)
-      .where(and(eq(datasource.slug, slug), eq(datasource.snapshotHash, hash)))
+      .where(and(eq(datasource.syncRunId, runId), eq(datasource.slug, slug)))
       .limit(1)
     if (!row) throw new SourceSyncError(`Datasource "${slug}" could not be persisted.`)
     return row.id
-  }
-
-  private async replaceRunDatasource(runId: number, datasourceId: number, slug: string): Promise<void> {
-    const { datasource, runDatasource } = this.ctx.tables
-    const stale = await this.db.select({ datasourceId: runDatasource.datasourceId })
-      .from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(and(
-        eq(runDatasource.syncRunId, runId),
-        eq(datasource.slug, slug),
-        ne(runDatasource.datasourceId, datasourceId),
-      ))
-    if (stale.length === 0) return
-    await this.db.delete(runDatasource).where(and(
-      eq(runDatasource.syncRunId, runId),
-      inArray(runDatasource.datasourceId, stale.map((row) => row.datasourceId)),
-    ))
   }
 }

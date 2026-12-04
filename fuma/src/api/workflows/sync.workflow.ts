@@ -54,20 +54,18 @@ export class SourceSyncWorkflow extends WorkflowEntrypoint<Env, SyncParams> {
         results.push(result)
       }
 
-      // 与 base run 完全一致时，这个 run 不写任何 refs：head 保持不动，
-      // 站点继续读取上一个 run 的内容，本次运行只留下一条 run 记录。
+      // 没有任何更新时不写 refs，也不把 head 指向这个 run；站点继续读上一个 run。
       if (!results.some((result) => result.changed)) {
         await step.do('complete-unchanged-run', () => runRepo.completeUnchangedRun(runId))
         return { runId, status: 'unchanged', pages: 0, changed: false }
       }
 
-      // 一个 run 必须持有完整 manifest：未变化的 datasource 从 base run 链接过来，
-      // 只写一条 link，不复制行。
-      await step.do('link-unchanged-datasources', () => stopOnSyncError(async () => {
+      // 发布的 run 需要完整的数据源集合：未变化的数据源从 base run 复制行，不重建。
+      await step.do('copy-unchanged-datasources', () => stopOnSyncError(async () => {
         if (start.baseRunId == null) return
         for (const [sortOrder, result] of results.entries()) {
           if (result.changed) continue
-          await repo.linkDatasourceFromRun(start.baseRunId, runId, result.slug, sortOrder)
+          await repo.copyDatasourceFromRun(start.baseRunId, runId, result.slug, sortOrder)
         }
       }))
 
@@ -90,7 +88,7 @@ export class SourceSyncWorkflow extends WorkflowEntrypoint<Env, SyncParams> {
           console.error('prune-old-runs failed', error)
         }
       })
-      return { runId, status: 'succeeded', pages: results.reduce((count, result) => count + result.pages, 0), changed: true }
+      return { runId, status: 'succeeded', pages: results.reduce((count, result) => count + result.pages, 0) }
     } catch (error) {
       // Workflow 实例失败不会回写数据库；兜底标记 failed，避免 run 永久停在 running。
       const message = describeError(error)

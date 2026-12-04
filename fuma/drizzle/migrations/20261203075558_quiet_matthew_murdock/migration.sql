@@ -1,1 +1,0 @@
-ALTER TABLE `datasources` ADD `snapshot_hash` text;

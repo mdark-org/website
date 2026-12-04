@@ -1,4 +1,4 @@
-import type {Folder} from "../../types";
+import type {Folder, Root} from "../../types";
 import {integer, sqliteTable, text, foreignKey, index, uniqueIndex} from "drizzle-orm/sqlite-core";
 
 
@@ -16,32 +16,19 @@ export const syncRun = sqliteTable('sync_runs', {
 ])
 
 
-// Immutable datasource snapshot, shared by every run that links it. The hash
-// covers metadata, tree and refs, so equal hashes mean equal content.
+// A datasource snapshot belongs to one sync run.
 export const datasource = sqliteTable('datasources', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   slug: text('slug').notNull(),
-  snapshotHash: text('snapshot_hash').notNull(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   icon: text('icon'),
   mountedPath: text('mounted_path').notNull(),
+  sortOrder: integer('sort_order').notNull(),
   tree: text('tree', { mode: 'json' }).$type<Folder>(),
-  createdAt: integer('created_at', {mode: 'timestamp'}).notNull().defaultNow(),
+  syncRunId: integer('sync_run_id'),
 }, (t) => [
-  uniqueIndex('datasource_slug_hash_index').on(t.slug, t.snapshotHash),
-])
-
-
-// A run's manifest: the datasource snapshots it publishes.
-export const runDatasource = sqliteTable('run_datasources', {
-  syncRunId: integer('sync_run_id').notNull(),
-  datasourceId: integer('datasource_id').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-}, (t) => [
-  uniqueIndex('run_datasources_run_datasource').on(t.syncRunId, t.datasourceId),
-  index('run_datasources_datasource').on(t.datasourceId),
-  index('run_datasources_run_order').on(t.syncRunId, t.sortOrder),
+  uniqueIndex('datasource_slug_run_index').on(t.slug, t.syncRunId),
 ])
 
 

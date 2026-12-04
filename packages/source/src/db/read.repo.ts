@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { DatasourceInfo, Folder, Page, PageWithContent } from '../types'
 import { asSourceDb, type SourceDatabase, type SourceDbInput } from './index'
 import type { DB, pageContent, pageRef, pageRevision } from './schema'
@@ -20,6 +20,7 @@ export interface ISourceReadRepo {
 }
 
 const SOURCE_HEAD_ID = 'current'
+const datasourceColumns = { id: true, slug: true, name: true, description: true, icon: true, mountedPath: true, sortOrder: true } as const
 const pageColumns = { url: true, datasourceId: true } as const
 const revisionColumns = { revisionId: true, title: true, description: true, tags: true, metadata: true, filename: true, ext: true, publishedAt: true } as const
 
@@ -69,75 +70,42 @@ export class SourceReadRepo implements ISourceReadRepo {
     return head?.syncRunId ?? null
   }
 
-  private async runDatasourceIds(syncRunId: number): Promise<number[]> {
-    const { runDatasource } = this.ctx.tables
-    const rows = await this.db.select({ datasourceId: runDatasource.datasourceId })
-      .from(runDatasource)
-      .where(eq(runDatasource.syncRunId, syncRunId))
-    return rows.map((row) => row.datasourceId)
-  }
-
   async listDatasource(): Promise<DatasourceInfo[]> {
     const syncRunId = await this.currentSyncRunId()
     if (syncRunId === null) return []
-    const { datasource, runDatasource } = this.ctx.tables
-    return this.db.select({
-      id: datasource.id,
-      slug: datasource.slug,
-      name: datasource.name,
-      description: datasource.description,
-      icon: datasource.icon,
-      mountedPath: datasource.mountedPath,
-      sortOrder: runDatasource.sortOrder,
-    }).from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(eq(runDatasource.syncRunId, syncRunId))
-      .orderBy(asc(runDatasource.sortOrder), asc(datasource.id))
+    return this.db.query.datasource.findMany({
+      columns: datasourceColumns,
+      where: { syncRunId },
+      orderBy: { sortOrder: 'asc', id: 'asc' },
+    })
   }
 
   async getDatasource(idOrSlug: number | string): Promise<DatasourceInfo | null> {
     const syncRunId = await this.currentSyncRunId()
     if (syncRunId === null) return null
-    const { datasource, runDatasource } = this.ctx.tables
-    const [row] = await this.db.select({
-      id: datasource.id,
-      slug: datasource.slug,
-      name: datasource.name,
-      description: datasource.description,
-      icon: datasource.icon,
-      mountedPath: datasource.mountedPath,
-      sortOrder: runDatasource.sortOrder,
-    }).from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(and(
-        eq(runDatasource.syncRunId, syncRunId),
-        typeof idOrSlug === 'number' ? eq(datasource.id, idOrSlug) : eq(datasource.slug, idOrSlug),
-      ))
-      .orderBy(asc(runDatasource.sortOrder))
-      .limit(1)
-    return row ?? null
+    return await this.db.query.datasource.findFirst({
+      columns: datasourceColumns,
+      where: { ...(typeof idOrSlug === 'number' ? { id: idOrSlug } : { slug: idOrSlug }), syncRunId },
+      orderBy: { sortOrder: 'asc', id: 'asc' },
+    }) ?? null
   }
 
   async getPageTree(datasourceId: number): Promise<Folder | null> {
     const syncRunId = await this.currentSyncRunId()
     if (syncRunId === null) return null
-    const { datasource, runDatasource } = this.ctx.tables
-    const [row] = await this.db.select({ tree: datasource.tree })
-      .from(runDatasource)
-      .innerJoin(datasource, eq(datasource.id, runDatasource.datasourceId))
-      .where(and(eq(runDatasource.syncRunId, syncRunId), eq(datasource.id, datasourceId)))
-      .limit(1)
-    return row?.tree ? { ...row.tree, $id: `datasource:${datasourceId}:run:${syncRunId}` } : null
+    const row = await this.db.query.datasource.findFirst({
+      columns: { tree: true, syncRunId: true },
+      where: { id: datasourceId, syncRunId },
+    })
+    return row?.tree ? { ...row.tree, $id: `datasource:${datasourceId}:run:${row.syncRunId}` } : null
   }
 
   async getPage(url: string, options: { content?: boolean } = {}): Promise<Page | null> {
     const syncRunId = await this.currentSyncRunId()
     if (syncRunId === null) return null
-    const ids = await this.runDatasourceIds(syncRunId)
-    if (ids.length === 0) return null
     const ref = await this.db.query.pageRef.findFirst({
       columns: { url: true, datasourceId: true },
-      where: { url, datasourceId: { in: ids } },
+      where: { url, syncRunId },
       with: { revision: { columns: revisionColumns, with: { content: options.content ? { columns: { markdown: true } } : false } } },
     })
     return ref ? toPage(ref) : null
@@ -146,16 +114,12 @@ export class SourceReadRepo implements ISourceReadRepo {
   async listPages(query: ListPagesQuery = {}, options: { content?: boolean } = {}): Promise<Page[]> {
     const syncRunId = await this.currentSyncRunId()
     if (syncRunId === null) return []
-    const ids = await this.runDatasourceIds(syncRunId)
-    const scope = query.datasourceId !== undefined
-      ? (ids.includes(query.datasourceId) ? [query.datasourceId] : [])
-      : ids
-    if (scope.length === 0) return []
     const refs = await this.db.query.pageRef.findMany({
       columns: { url: true, datasourceId: true },
       // Omitted keys are skipped; an explicit `undefined` value is rejected by drizzle-orm.
       where: {
-        datasourceId: { in: scope },
+        syncRunId,
+        ...(query.datasourceId !== undefined ? { datasourceId: query.datasourceId } : {}),
         ...(query.rss
           ? {
               revision: {

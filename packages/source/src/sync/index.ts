@@ -46,24 +46,6 @@ export type SyncResult = {
   changed: boolean
 }
 
-/**
- * The persisted identity of a datasource snapshot. Refs carry the revision id,
- * which already covers page content and date, so the ordering by URL is the
- * only normalization needed to make the hash stable across builds.
- */
-function snapshotIdentity(
-  datasource: DatasourceSnapshot['datasource'],
-  refs: DatasourceSnapshot['refs'],
-): unknown {
-  const { slug, name, description, icon, mountedPath, tree } = datasource
-  return {
-    datasource: { slug, name, description, icon, mountedPath, tree },
-    refs: refs
-      .map(({ url, revisionId }) => [url, revisionId])
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  }
-}
-
 export async function syncDatasource(
   repo: SourceWriteRepo,
   runId: number,
@@ -73,9 +55,7 @@ export async function syncDatasource(
   const built = await new SourceBuilder(datasource).build()
   const {id, ...ds} = built.datasourceInfo
   const snapshot: DatasourceSnapshot = {
-    datasource: {...ds, tree: built.pageTree },
-    // Filled after the refs loop; it hashes the refs.
-    hash: '',
+    datasource: {...ds, tree: built.pageTree, sortOrder: options.sortOrder ?? 0 },
     bodies: [],
     revisions: [],
     refs: [],
@@ -104,16 +84,14 @@ export async function syncDatasource(
     snapshot.revisions.push(revision)
     snapshot.refs.push({ revisionId: revision.revisionId, url: revision.url, publishedAt: revision.publishedAt })
   })
-  // The hash depends on the refs, so it is computed after the loop.
-  snapshot.hash = await hash(JSON.stringify(snapshotIdentity(snapshot.datasource, snapshot.refs)))
 
 
-  // A datasource identical to the base run is not written at all; the caller
-  // links it into the new run when another datasource changed.
+  // A datasource identical to the base run is not written at all. When no
+  // datasource changed, the caller leaves the head on the base run.
   if (options.baseRunId != null && await repo.datasourceUnchanged(options.baseRunId, snapshot)) {
     return { datasourceId: null, slug: snapshot.datasource.slug, pages: snapshot.refs.length, changed: false }
   }
 
-  const result = await repo.writeDatasource(runId, snapshot, options.sortOrder ?? 0)
+  const result = await repo.writeDatasource(runId, snapshot)
   return { ...result, slug: snapshot.datasource.slug, changed: true }
 }
