@@ -1,0 +1,1 @@
+ALTER TABLE "mdark"."source_heads" DROP COLUMN "search_slot";

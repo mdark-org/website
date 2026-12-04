@@ -124,9 +124,7 @@ export class SourceReadRepo implements ISourceReadRepo {
           ? {
               revision: {
                 RAW: (revision: typeof pageRevision) =>
-                  this.ctx.backend === 'pg'
-                    ? sql`coalesce(${revision.metadata}->>'rss', 'true') not in ('false', '0')`
-                    : sql`coalesce(json_extract(${revision.metadata}, '$.rss'), 1) = 1`,
+                  sql`coalesce(${revision.metadata}->>'rss', 'true') not in ('false', '0')`,
               },
             }
           : {}),

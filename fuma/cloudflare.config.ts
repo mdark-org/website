@@ -4,12 +4,6 @@ export default defineConfig(({ mode, isPreview }) => {
   console.log(`build ctx: mode:${mode}, preview:${isPreview}`);
   const isProd = !isPreview && mode === "production";
   const name = isProd ? "mdark" : "mdark-dev";
-  // D1 is only kept for the legacy backend switch. Default is PostgreSQL.
-  const useD1 = process.env.DB_BACKEND === "d1";
-  const d1Id = isProd
-    ? "bd1cb192-f494-43c0-a1e7-4ba3528935f8"
-    : "8e3e8697-7153-472c-97b5-9e7c1ef352c2";
-
   return {
     worker: defineWorker({
       domains: isProd ? ["prod.mdark.org", "mdark.org"] : ["preview.mdark.org"],
@@ -45,16 +39,12 @@ export default defineConfig(({ mode, isPreview }) => {
         }),
       },
       env: {
-        ...(useD1 ? { DB: bindings.d1({ id: d1Id }) } : {}),
-        DB_BACKEND: bindings.text(useD1 ? "d1" : "pg"),
         HYPERDRIVE: bindings.hyperdrive({
           id: isProd
             ? "1a93ae832a84450bb76f3f979f78a697"
             : "e5b3c3089ab743819971505e42693d1d",
           ...(process.env.DATABASE_URL ? { dev: { connectionString: process.env.DATABASE_URL } } : {}),
         }),
-        AI_SEARCH: bindings.aiSearchNamespace({ namespace: "mdark", dev: { remote: true } }),
-        SEARCH_MANIFESTS: bindings.r2({ name: `${name}-search-manifests` }),
         SYNC_WORKFLOW: bindings.workflow({
           name: `${name}-sync`,
           worker: `${name}`,
@@ -82,8 +72,6 @@ export default defineConfig(({ mode, isPreview }) => {
         ),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),
-        ALGOLIA_APP_ID: bindings.secret(),
-        ALGOLIA_SECRET_API_KEY: bindings.secret(),
       },
     }),
   };

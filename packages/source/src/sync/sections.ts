@@ -1,5 +1,5 @@
 import { structure } from 'fumadocs-core/mdx-plugins'
-import type { NewPageSection, PageSections } from '../db/schema/content.ts'
+import type { NewPageSection, PageSections } from '../db/schema/pg/content.ts'
 
 export const SECTION_PARSER_VERSION = 1
 

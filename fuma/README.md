@@ -1,7 +1,7 @@
 # fuma
 
 This application uses TanStack Start and Fumadocs on Cloudflare Workers.
-Content and navigation come from D1. Markdown is compiled on the server and
+Content and navigation come from PostgreSQL. Markdown is compiled on the server and
 rendered from its HAST tree during SSR and client navigation.
 
 ## Run locally
@@ -14,8 +14,8 @@ pnpm --filter fuma dev
 ```
 
 Open http://localhost:3000. Configure bindings in `cloudflare.config.ts` and
-provide local secrets in `.env.development`. The local D1 database must contain
-the schema in `drizzle/d1` and a published source snapshot.
+provide local secrets in `.env.development`. The local PostgreSQL database must
+contain the schema in `drizzle/pg` and a published source snapshot.
 
 `BASE_URL`, `SPONSOR_URL`, and `NEXT_PUBLIC_GAID` are public build inputs.
 Vite exposes only these values to the client as `VITE_BASE_URL`,
@@ -36,13 +36,13 @@ pnpm --filter fuma deploy:development
 pnpm --filter fuma deploy:production
 ```
 
-Deployments use the existing `cf` configuration, D1, R2, AI Search, and Workflows.
+Deployments use the existing `cf` configuration, Hyperdrive, and Workflows.
 The build output is `.cloudflare/output/v0`. Production deployment reads
 `.secret.production`. Development deployment reads `.secret.development`.
 
-The application renders D1 content on demand. The Vinext response-store
+The application renders PostgreSQL content on demand. The Vinext response-store
 integration and Next.js ISR settings are removed. No content is fetched from
-D1 at build time, and no document prerendering is configured.
+the database at build time, and no document prerendering is configured.
 
 Production deployments configure an hourly Cron Trigger (`7 * * * *`, at minute 7
 of every hour in UTC). The scheduled handler creates a sync run and starts the

@@ -17,7 +17,6 @@
     "./sync": "./src/sync/index.ts"
   },
   "dependencies": {
-    "algoliasearch": "^5.59.0",
     "any-date-parser": "^2.2.3",
     "drizzle-orm": "catalog:drizzle",
     "feed": "^5.2.1",
@@ -36,7 +35,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "latest",
     "@types/mdast": "^4.0.4",
     "@types/micromatch": "^4.0.9",
     "@types/xxhashjs": "^0.2.4"

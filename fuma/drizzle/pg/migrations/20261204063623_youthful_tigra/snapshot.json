@@ -1,0 +1,35 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dec3e77f-c1bc-432e-a985-0e9be31ca8d4",
+  "prevIds": [
+    "16403bdb-95d7-4862-9eb4-d46475b09a53"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "mdark",
+        "source_heads",
+        "search_slot"
+      ],
+      "writes": [
+        "s|col|mdark.source_heads.search_slot",
+        "n|col|mdark.source_heads.search_slot",
+        "e|col|mdark.source_heads.search_slot"
+      ],
+      "reads": [
+        "n|tbl|mdark.source_heads",
+        "n|sch|mdark"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"mdark\",\"source_heads\",\"search_slot\"]"
+    }
+  ]
+}

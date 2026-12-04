@@ -75,9 +75,6 @@ export class SyncRunRepo {
     const head = await this.getHead()
     const runIds = await this.expiredRunIds(cutoff, head?.syncRunId ?? null)
     if (runIds.length === 0) return { runs: 0, revisions: 0, sections: 0, bodies: 0 }
-    if (this.ctx.backend === 'd1') {
-      return await this.pruneExpired(this.db, runIds)
-    }
     return await this.db.transaction(async (tx) => this.pruneExpired(tx, runIds))
   }
 
@@ -129,31 +126,21 @@ export class SyncRunRepo {
   }
 
   /**
-   * The index a run must write. Indexing no longer alternates between A/B slots:
-   * every run applies its diff to the published index, so the name never rotates.
-   */
-  async getIndexSlot(fallbackSlot: string): Promise<string> {
-    const head = await this.getHead()
-    return head?.searchSlot ?? fallbackSlot
-  }
-
-  /**
    * Commits a run once its content is synced. This is the point where the head
    * advances and the content becomes publicly readable; the search index catches
    * up afterwards.
    */
-  async publishRun(runId: number, slot: string) {
+  async publishRun(runId: number) {
     const { sourceHeads, syncRun } = this.ctx.tables
     const now = new Date()
     await this.db.insert(sourceHeads).values({
       id: SOURCE_HEAD_ID,
       syncRunId: runId,
-      searchSlot: slot,
       publishedAt: now,
     })
       .onConflictDoUpdate({
         target: sourceHeads.id,
-        set: { syncRunId: runId, searchSlot: slot, publishedAt: now },
+        set: { syncRunId: runId, publishedAt: now },
       })
     await this.db.update(syncRun).set({ status: 'succeeded', finishedAt: now, error: null })
       .where(and(eq(syncRun.id, runId), eq(syncRun.status, 'running')))

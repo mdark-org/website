@@ -26,8 +26,6 @@ jobs:
         working-directory: fuma
         env:
           INPUT_VARS: ${{ toJSON(vars) }}
-          ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
-          ALGOLIA_SECRET_API_KEY: ${{ secrets.ALGOLIA_SECRET_API_KEY }}
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
@@ -41,8 +39,6 @@ jobs:
           const environment = process.env.DEPLOY_ENV;
           const vars = JSON.parse(process.env.INPUT_VARS || '{}');
           const secrets = {
-            ALGOLIA_APP_ID: process.env.ALGOLIA_APP_ID,
-            ALGOLIA_SECRET_API_KEY: process.env.ALGOLIA_SECRET_API_KEY,
             SYNC_TOKEN: process.env.SYNC_TOKEN,
             GITHUB_TOKEN: process.env.GITHUB_TOKEN,
             BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,

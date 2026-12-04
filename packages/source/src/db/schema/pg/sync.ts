@@ -34,10 +34,9 @@ export const datasource = mdarkSchema.table(
   (t) => [uniqueIndex("datasource_slug_run_index").on(t.slug, t.syncRunId)],
 );
 
-// Current published content run and its matching AI Search slot.
+// Current published content run.
 export const sourceHeads = mdarkSchema.table("source_heads", {
   id: text("id").notNull().primaryKey(),
   syncRunId: integer("sync_run_id"),
-  searchSlot: text("search_slot"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
 });

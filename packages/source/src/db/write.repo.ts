@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
 import { asSourceDb, type SourceDatabase, type SourceDbInput } from './index'
 import type { DB } from './schema'
-import type { pageContent, pageRef, pageRevision } from './schema/content'
-import type { datasource as syncDatasource } from './schema/sync'
-import { chunk, chunkD1Columns } from '../utils/chunk'
+import type { pageContent, pageRef, pageRevision } from './schema/pg/content'
+import type { datasource as syncDatasource } from './schema/pg/sync'
+import { chunk } from '../utils/chunk'
 
 export const SOURCE_HEAD_ID = 'current'
 
@@ -105,12 +105,12 @@ export class SourceWriteRepo {
   async writeDatasource(runId: number, snapshot: DatasourceSnapshot): Promise<{ datasourceId: number; pages: number }> {
     const { datasource, pageContent, pageRef, pageRevision } = this.ctx.tables
     const { bodies, revisions, refs, datasource: ds } = snapshot
-    const bodyGroups = this.ctx.backend === 'd1' ? chunkD1Columns(bodies, 2) : chunk(bodies, 200)
+    const bodyGroups = chunk(bodies, 200)
     for (const group of bodyGroups) {
       await this.db.insert(pageContent).values(group).onConflictDoNothing()
     }
 
-    const revisionGroups = this.ctx.backend === 'd1' ? chunkD1Columns(revisions, 13) : chunk(revisions, 500)
+    const revisionGroups = chunk(revisions, 500)
     for (const group of revisionGroups) {
       await this.db.insert(pageRevision).values(group).onConflictDoNothing()
     }
@@ -133,19 +133,11 @@ export class SourceWriteRepo {
     const { pageRef } = this.ctx.tables
     if (refs.length === 0) return
     const rows = refs.map((ref) => ({ ...ref, syncRunId: runId, datasourceId }))
-    if (this.ctx.backend === 'd1') {
-      const statements = chunkD1Columns(rows, 6).map((group) =>
-        this.db.insert(pageRef).values(group).onConflictDoNothing(),
-      )
-      // @ts-ignore drizzle D1 batch expects a non-empty tuple
-      await this.db.batch(statements)
-    } else {
-      await this.db.transaction(async (tx) => {
-        for (const group of chunk(rows, 1000)) {
-          await tx.insert(pageRef).values(group).onConflictDoNothing()
-        }
-      })
-    }
+    await this.db.transaction(async (tx) => {
+      for (const group of chunk(rows, 1000)) {
+        await tx.insert(pageRef).values(group).onConflictDoNothing()
+      }
+    })
   }
 
   private async findDatasourceId(runId: number, slug: string): Promise<number> {

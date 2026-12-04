@@ -1,5 +1,4 @@
 import { and, eq, inArray, notExists, sql } from 'drizzle-orm'
-import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { asSourceDb, type SourceDbInput } from '../db'
 import { pageContent, pageRef, pageRevision, pageSection } from '../db/schema/pg/content'
 import { parsePageSections } from '../sync/sections'
@@ -17,8 +16,7 @@ export type SectionIndexResult = { revisions: number; sections: number }
  */
 export async function indexRunSections(input: SourceDbInput, runId: number): Promise<SectionIndexResult> {
   const ctx = asSourceDb(input)
-  if (ctx.backend !== 'pg') return { revisions: 0, sections: 0 }
-  const db = ctx.db as unknown as PostgresJsDatabase
+  const db = ctx.db
 
   // One row per revision in the run that has no sections. The page title is
   // denormalized because PGroonga weights it in the same row.

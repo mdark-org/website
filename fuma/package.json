@@ -8,10 +8,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "start": "vp preview",
-    "db:gen": "pnpm drizzle-kit generate && node scripts/sync-d1-migration.ts",
-    "migrate:local": "cf d1 migrations apply 8e3e8697-7153-472c-97b5-9e7c1ef352c2 --local --dir drizzle/d1",
-    "migrate:development": "cf d1 migrations apply 8e3e8697-7153-472c-97b5-9e7c1ef352c2 --dir drizzle/d1",
-    "migrate:production": "cf d1 migrations apply bd1cb192-f494-43c0-a1e7-4ba3528935f8 --dir drizzle/d1",
+    "db:gen": "drizzle-kit generate --config=drizzle.pg.config.ts",
     "migrate:pg": "drizzle-kit migrate --config=drizzle.pg.config.ts",
     "build:preview": "vp build --mode=development",
     "deploy:preview": "pnpm run build:preview && cf previews deploy --prebuilt --mode=development",
@@ -22,7 +19,6 @@
     "build": "vp build --mode=production"
   },
   "dependencies": {
-    "@algolia/requester-fetch": "^5.60.0",
     "@better-auth/drizzle-adapter": "^1.7.7",
     "@fontsource/inter": "^5.2.8",
     "@fuma-comment/react": "1.5.1",
@@ -30,7 +26,6 @@
     "@repo/source": "workspace:*",
     "@tanstack/react-router": "^1.170.44",
     "@tanstack/react-start": "^1.169.1",
-    "algoliasearch": "^5.59.0",
     "any-date-parser": "^2.2.3",
     "better-auth": "^1.7.7",
     "class-variance-authority": "^0.7.1",

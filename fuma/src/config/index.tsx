@@ -16,7 +16,6 @@ type Config = {
   search: {
     tags: SearchItem[];
     defaultSearchTag?: string | undefined;
-    backend: "pg" | "algolia";
   };
   feed?: Partial<FeedOptions>;
   baseUrl: string;
@@ -50,7 +49,7 @@ export const config: Config = {
   sponsorUrl,
   github: { owner: "mdark-org", repo: "website", sha: "main" },
   baseUrl: baseUrl,
-  search: { tags: searchTags, defaultSearchTag, backend: "pg" },
+  search: { tags: searchTags, defaultSearchTag },
   feed: {
     title: "MDARK",
     description: "MDARK",

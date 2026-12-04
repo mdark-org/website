@@ -11,7 +11,6 @@ import { createSourceDB } from "@/lib/db/db";
 declare module "hono" {
   interface ContextVariableMap {
     db: SourceDatabase;
-    AI_SEARCH: AiSearchNamespace;
   }
 }
 

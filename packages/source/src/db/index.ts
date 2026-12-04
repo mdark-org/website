@@ -1,24 +1,17 @@
-import { drizzle as drizzleD1 } from "drizzle-orm/d1";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import * as d1 from "./schema/d1";
 import * as pg from "./schema/pg";
 
-export type DbBackend = "d1" | "pg";
-
 export interface SourceDatabase {
-  backend: DbBackend;
-  db: d1.D1DB;
-  tables: typeof d1.schema;
+  db: pg.DB;
+  tables: typeof pg.schema;
 }
 
-export type SourceDbInput = SourceDatabase | d1.D1DB;
+export type SourceDbInput = SourceDatabase | pg.DB;
 
 export function asSourceDb(input: SourceDbInput): SourceDatabase {
-  if ("backend" in input && "tables" in input) {
-    return input;
-  }
-  return { backend: "d1", db: input, tables: d1.schema };
+  if ("tables" in input) return input;
+  return { db: input, tables: pg.schema };
 }
 
 export function createPgClient(connectionString: string) {
@@ -31,19 +24,10 @@ export function createPgClient(connectionString: string) {
   });
 }
 
-export function createDB(target: D1Database | Hyperdrive | string): SourceDatabase {
-  if (typeof target === "string" || "connectionString" in target) {
-    const connectionString = typeof target === "string" ? target : target.connectionString;
-    const pgDb = drizzlePg({ client: createPgClient(connectionString), relations: pg.relations, logger: false });
-    return {
-      backend: "pg",
-      db: pgDb as unknown as d1.D1DB,
-      tables: pg.schema as unknown as typeof d1.schema,
-    };
-  }
+export function createDB(target: string | { connectionString: string }): SourceDatabase {
+  const connectionString = typeof target === "string" ? target : target.connectionString;
   return {
-    backend: "d1",
-    db: drizzleD1(target, { relations: d1.relations, logger: false }),
-    tables: d1.schema,
+    db: drizzlePg({ client: createPgClient(connectionString), relations: pg.relations, logger: false }),
+    tables: pg.schema,
   };
 }
