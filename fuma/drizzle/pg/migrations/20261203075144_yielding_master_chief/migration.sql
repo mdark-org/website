@@ -1,1 +1,1 @@
-ALTER TABLE "mdark"."page_sections" ADD COLUMN "page_title" text DEFAULT '' NOT NULL;
+ALTER TABLE "mdark"."page_sections" ADD COLUMN IF NOT EXISTS "page_title" text DEFAULT '' NOT NULL;

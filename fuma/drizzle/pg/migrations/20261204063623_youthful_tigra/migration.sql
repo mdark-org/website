@@ -1,1 +1,1 @@
-ALTER TABLE "mdark"."source_heads" DROP COLUMN "search_slot";
+ALTER TABLE "mdark"."source_heads" DROP COLUMN IF EXISTS "search_slot";
