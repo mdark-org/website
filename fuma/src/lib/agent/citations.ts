@@ -1,6 +1,40 @@
 import type { UIMessageChunk } from "ai";
 import type { Passage } from "./tools";
 
+/** The page the chat panel was opened from, sent as a `data-client` part. */
+export type ClientContext = { location?: string; title?: string };
+
+/**
+ * Normalizes untrusted client page metadata into a safe relative `/docs/...`
+ * pathname and bounded title so both server prompt injection and client fallback
+ * links share identical validation.
+ */
+export function sanitizeClientContext(raw: unknown): ClientContext {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Partial<ClientContext>;
+  const title =
+    typeof input.title === "string"
+      ? input.title
+          .replace(/[\r\n[\]`]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 80)
+      : "";
+  const rawLocation = typeof input.location === "string" ? input.location.trim() : "";
+  let path = rawLocation;
+  if (/^https?:\/\//i.test(rawLocation)) {
+    try {
+      path = new URL(rawLocation).pathname;
+    } catch {
+      path = "";
+    }
+  }
+  const location =
+    path.startsWith("/docs/") && !/[\s\r\n[\]`<>]/.test(path)
+      ? path.slice(0, 200)
+      : undefined;
+  return { title, location };
+}
+
 export function encodeMarkdownUrl(url: string): string {
   return encodeURI(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
 }

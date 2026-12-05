@@ -14,8 +14,13 @@ import {
 import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import { useCopyButton } from "fumadocs-ui/utils/use-copy-button";
 import { ArrowDownIcon, CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
+import type { ClientContext } from "@/lib/agent/citations";
 import type { AgentMessage } from "@/lib/agent/message";
-import { ChatMarkdown, collectCitationsPerMessage } from "@/components/chat-markdown";
+import {
+  ChatMarkdown,
+  collectCitationsPerMessage,
+  collectClientPagesPerMessage,
+} from "@/components/chat-markdown";
 import type { Passage } from "@/lib/agent/tools";
 
 type ScrollState = {
@@ -189,6 +194,7 @@ const ChatMessage = memo(function ChatMessage({
   live,
   last,
   citations,
+  currentPage,
   renderPart,
   onRetry,
 }: {
@@ -196,6 +202,7 @@ const ChatMessage = memo(function ChatMessage({
   live: boolean;
   last: boolean;
   citations: ReadonlyMap<number, Passage>;
+  currentPage?: ClientContext;
   renderPart: (part: AgentMessage["parts"][number], live: boolean) => ReactNode;
   onRetry: () => void;
 }) {
@@ -223,6 +230,7 @@ const ChatMessage = memo(function ChatMessage({
             text={part.text}
             live={live && part.state === "streaming"}
             citations={citations}
+            currentPage={currentPage}
           />
         );
       })}
@@ -272,19 +280,28 @@ export function CustomChatMessages({
   const busy = status === "streaming" || status === "submitted";
   const last = messages.at(-1);
 
-  const searchKey = messages
+  const citationKey = messages
     .flatMap((message) =>
       message.role === "assistant"
-        ? message.parts.map((part) =>
-            part.type === "tool-search" && part.state === "output-available"
-              ? `${message.id}:${part.toolCallId}:${part.output?.passages.length ?? 0}`
+        ? message.parts.map((part) => {
+            if (part.type === "tool-search" && part.state === "output-available") {
+              return `${message.id}:${part.toolCallId}:${part.output?.passages.length ?? 0}`;
+            }
+            if (part.type === "tool-readPage" && part.state === "output-available" && part.output?.passage) {
+              return `${message.id}:${part.toolCallId}:${part.output.passage.n}`;
+            }
+            return "";
+          })
+        : message.parts.map((part) =>
+            part.type === "data-client"
+              ? `${message.id}:client:${part.data?.location ?? ""}`
               : "",
-          )
-        : [],
+          ),
     )
     .filter(Boolean)
     .join("|");
-  const citationsByMessage = useMemo(() => collectCitationsPerMessage(messages), [searchKey]);
+  const citationsByMessage = useMemo(() => collectCitationsPerMessage(messages), [citationKey]);
+  const clientPagesByMessage = useMemo(() => collectClientPagesPerMessage(messages), [citationKey]);
 
   const turns: AgentMessage[][] = [];
   let current: AgentMessage[] | undefined;
@@ -338,6 +355,7 @@ export function CustomChatMessages({
                 live={busy && message === last}
                 last={message === last}
                 citations={citationsByMessage.get(message.id) ?? EMPTY_CITATIONS}
+                currentPage={clientPagesByMessage.get(message.id)}
                 renderPart={renderPart}
                 onRetry={onRetry}
               />

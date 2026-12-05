@@ -36,6 +36,7 @@ export type ReadPageToolOutput = {
   chunkLength?: number;
   totalLength?: number;
   truncated?: boolean;
+  passage?: Passage;
   text: string;
 };
 
@@ -196,14 +197,14 @@ export function createTools(ctx: AgentContext) {
   const readPage = tool({
     description:
       "Read the Markdown of one archive page using an exact /docs/... url returned by search, listRecent, " +
-      "or [当前页面]. NEVER guess or construct a URL from a title or channel name—call search or listRecent first " +
+      "or 「当前页面」. NEVER guess or construct a URL from a title or channel name—call search or listRecent first " +
       "if you do not have the exact url. Pass `heading` to jump directly to a topic or `offset` to continue reading.",
     inputSchema: z.object({
       url: z
         .string()
         .min(6)
         .max(300)
-        .describe("Exact /docs/... path returned by search, listRecent, or [当前页面] (never guess from title/channel)"),
+        .describe("Exact /docs/... path returned by search, listRecent, or 「当前页面」 (never guess from title/channel)"),
       heading: z.string().optional().describe("Optional section heading to jump to"),
       offset: z.number().int().min(0).default(0).describe("Character offset for reading further"),
     }),
@@ -213,7 +214,7 @@ export function createTools(ctx: AgentContext) {
         return {
           found: false,
           url,
-          text: `Invalid page path ${url}; expected an exact /docs/... path from search, listRecent, or [当前页面].`,
+          text: `Invalid page path ${url}; expected an exact /docs/... path from search, listRecent, or 「当前页面」.`,
         };
       }
       const page = await repo.readPage(ctx.runId, normalizedUrl, { heading, offset });
@@ -223,6 +224,24 @@ export function createTools(ctx: AgentContext) {
           url: normalizedUrl,
           text: `Page ${normalizedUrl} is not in the archive. Do not guess URLs; call search or listRecent first to obtain the exact /docs/... url.`,
         };
+      }
+      // Assign one stable `[n]` citation per page URL across paginated reads so
+      // readPage evidence renders as clickable superscript badges just like search.
+      let n = seen.get(normalizedUrl);
+      let passage = n !== undefined ? collectedPassages.find((p) => p.n === n) : undefined;
+      if (!passage) {
+        n = ++counter;
+        seen.set(normalizedUrl, n);
+        passage = {
+          n,
+          url: normalizedUrl,
+          title: page.title,
+          heading: heading ?? null,
+          channel: "",
+          publishedAt: null,
+          content: page.markdown.slice(0, 300),
+        };
+        collectedPassages.push(passage);
       }
       const end = page.offset + page.markdown.length;
       const suffix = page.truncated
@@ -237,7 +256,8 @@ export function createTools(ctx: AgentContext) {
         chunkLength: page.markdown.length,
         totalLength: page.totalLength,
         truncated: page.truncated,
-        text: `# [${page.title}](${normalizedUrl})\n\n${page.markdown}${suffix}`,
+        passage,
+        text: `[${passage.n}] # [${page.title}](${normalizedUrl})\nurl: ${normalizedUrl}\n\n${page.markdown}${suffix}`,
       };
     },
   });

@@ -2,7 +2,12 @@ import type { UIMessageChunk } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ChatMarkdown, collectCitations, collectCitationsPerMessage } from "@/components/chat-markdown";
+import {
+  ChatMarkdown,
+  collectCitations,
+  collectCitationsPerMessage,
+  collectClientPagesPerMessage,
+} from "@/components/chat-markdown";
 import { sanitizeClientContext } from "@/lib/agent/chat";
 import {
   CitationSanitizer,
@@ -169,6 +174,67 @@ describe("ChatMarkdown & collectCitations", () => {
     expect(perMsg.get("a2")?.get(2)?.url).toBe("/docs/slang/0001_0100/slang_0001#权力的游戏 (1)");
     expect(perMsg.get("a3")?.get(1)?.url).toBe("/docs/opinion/opinion_0001#案件梳理");
     expect(perMsg.get("a3")?.get(3)?.url).toBe("/docs/opinion/opinion_0002");
+  });
+
+  test("collects readPage passages and resolves [当前页面] to clickable client URL", () => {
+    const readPassage: Passage = {
+      n: 1,
+      url: "/docs/btnews/0501_0600/btnews_0541",
+      title: "【睡前消息541】选举结果分析",
+      heading: null,
+      channel: "",
+      publishedAt: null,
+      content: "test",
+    };
+    const messages: AgentMessage[] = [
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          {
+            type: "data-client",
+            data: {
+              title: "【睡前消息541】选举结果分析",
+              location: "https://mdark.org/docs/btnews/0501_0600/btnews_0541",
+            },
+          },
+          { type: "text", text: "总结这页" },
+        ],
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-readPage",
+            toolCallId: "rp1",
+            state: "output-available",
+            input: { url: "/docs/btnews/0501_0600/btnews_0541", offset: 0 },
+            output: { found: true, url: "/docs/btnews/0501_0600/btnews_0541", passage: readPassage, text: "" },
+          } as AgentMessage["parts"][number],
+          { type: "text", text: "结论见[1]，也兼容[当前页面]，行内 `[当前页面]`。" },
+        ],
+      },
+    ];
+
+    const citations = collectCitationsPerMessage(messages).get("a1")!;
+    const currentPage = collectClientPagesPerMessage(messages).get("a1");
+    expect(citations.get(1)?.url).toBe("/docs/btnews/0501_0600/btnews_0541");
+    expect(currentPage?.location).toBe("/docs/btnews/0501_0600/btnews_0541");
+
+    const html = renderToStaticMarkup(
+      createElement(ChatMarkdown, {
+        text: "结论见[1]，也兼容[当前页面]，行内 `[当前页面]`。",
+        live: false,
+        citations,
+        currentPage,
+      }),
+    );
+
+    expect(html).toContain('href="/docs/btnews/0501_0600/btnews_0541"');
+    expect(html).toContain(">1</a>");
+    expect(html).toContain(">当前页面</a>");
+    expect(html).toContain("<code>[当前页面]</code>");
   });
 });
 

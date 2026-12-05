@@ -11,6 +11,7 @@ import {
   slimHistoricalToolOutputs,
   type ChatEnv,
 } from "@/lib/agent/chat";
+import { createTools } from "@/lib/agent/tools";
 
 const dummyDb = {} as SourceDbInput;
 const dummyEnv: ChatEnv = {
@@ -71,7 +72,7 @@ describe("chat conversation limits & helpers", () => {
     expect(await res.text()).toContain("20 轮");
   });
 
-  test("maxPassageNumber extracts highest passage n across previous turns", () => {
+  test("maxPassageNumber extracts highest passage n across search and readPage turns", () => {
     const messages = [
       makeUserMessage("u1", "问题1"),
       {
@@ -85,14 +86,21 @@ describe("chat conversation limits & helpers", () => {
             input: { query: "q1" },
             output: { passages: [{ n: 1 }, { n: 12 }], text: "" },
           },
+          {
+            type: "tool-readPage",
+            toolCallId: "t2",
+            state: "output-available",
+            input: { url: "/docs/btnews/0501_0600/btnews_0541" },
+            output: { found: true, url: "/docs/btnews/0501_0600/btnews_0541", passage: { n: 15 }, text: "" },
+          },
         ],
       },
       makeUserMessage("u2", "追问2"),
     ];
-    expect(maxPassageNumber(messages)).toBe(12);
+    expect(maxPassageNumber(messages)).toBe(15);
   });
 
-  test("slimHistoricalToolOutputs collapses old readPage outputs beyond recent 3 turns", () => {
+  test("slimHistoricalToolOutputs collapses old readPage outputs while preserving passage metadata", () => {
     const messages: UIMessage[] = [];
     for (let i = 0; i < 4; i++) {
       messages.push(makeUserMessage(`u${i}`, `问题 ${i}`));
@@ -105,16 +113,72 @@ describe("chat conversation limits & helpers", () => {
             toolCallId: `rp_${i}`,
             state: "output-available",
             input: { url: "/docs/opinion/opinion_0001" },
-            output: { found: true, url: "/docs/opinion/opinion_0001", title: "测试篇", text: "正文".repeat(1000) },
+            output: {
+              found: true,
+              url: "/docs/opinion/opinion_0001",
+              title: "测试篇",
+              passage: { n: i + 1, url: "/docs/opinion/opinion_0001", title: "测试篇" },
+              text: "正文".repeat(1000),
+            },
           } as unknown as UIMessage["parts"][number],
         ],
       });
     }
 
     const slimmed = slimHistoricalToolOutputs(messages, 3);
-    const oldestRead = slimmed[1]!.parts[0] as unknown as { output: { text: string } };
+    const oldestRead = slimmed[1]!.parts[0] as unknown as {
+      output: { text: string; passage?: { n: number; url: string } };
+    };
     const recentRead = slimmed[3]!.parts[0] as unknown as { output: { text: string } };
     expect(oldestRead.output.text).toContain("已折叠");
+    expect(oldestRead.output.passage?.n).toBe(1);
+    expect(oldestRead.output.passage?.url).toBe("/docs/opinion/opinion_0001");
     expect(recentRead.output.text.length).toBe(2000);
+  });
+
+  test("readPage registers one stable passage number per URL across paginated reads", async () => {
+    const stubDb = {
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [
+                  { title: "【睡前消息541】", markdown: "第一段正文\n" + "内容".repeat(20) },
+                ],
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SourceDbInput;
+
+    const { readPage, getPassages } = createTools({
+      db: stubDb,
+      runId: 1,
+      embedding: { baseUrl: "https://example.com/v1", apiKey: "k", model: "m" },
+    });
+
+    const toolOpts = (toolCallId: string) =>
+      ({ toolCallId, messages: [] }) as unknown as Parameters<NonNullable<typeof readPage.execute>>[1];
+    const first = await readPage.execute!(
+      { url: "/docs/btnews/0501_0600/btnews_0541", offset: 0 },
+      toolOpts("rp1"),
+    );
+    const second = await readPage.execute!(
+      { url: "/docs/btnews/0501_0600/btnews_0541", offset: 5 },
+      toolOpts("rp2"),
+    );
+
+    if (Symbol.asyncIterator in first || Symbol.asyncIterator in second) {
+      throw new Error("Unexpected async iterable output from readPage");
+    }
+
+    expect(first.found).toBe(true);
+    expect(first.passage?.n).toBe(1);
+    expect(first.passage?.url).toBe("/docs/btnews/0501_0600/btnews_0541");
+    expect(first.text.startsWith("[1] ")).toBe(true);
+    expect(second.passage?.n).toBe(1);
+    expect(getPassages()).toHaveLength(1);
   });
 });
