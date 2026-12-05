@@ -205,7 +205,15 @@ const ChatMessage = memo(function ChatMessage({
     );
   }
 
-  const citations = useMemo(() => collectCitations(message.parts), [message.parts]);
+  const searchKey = message.parts
+    .map((part) =>
+      part.type === "tool-search" && part.state === "output-available"
+        ? `${part.toolCallId}:${part.output?.passages.length ?? 0}`
+        : "",
+    )
+    .filter(Boolean)
+    .join("|");
+  const citations = useMemo(() => collectCitations(message.parts), [searchKey]);
 
   return (
     <div className="group/message flex flex-col gap-3 empty:hidden">

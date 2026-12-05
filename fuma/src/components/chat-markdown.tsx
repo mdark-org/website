@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { createContext, memo, use, useMemo, useState, type ReactNode } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import Link from "fumadocs-core/link";
 import { CodeBlock, Pre as CodePre } from "fumadocs-ui/components/codeblock";
@@ -164,6 +164,8 @@ function LivePre({ children }: { children?: ReactNode }) {
   );
 }
 
+const CitationsContext = createContext<ReadonlyMap<number, Passage>>(new Map());
+
 export function CitationBadge({ n, passage }: { n: number; passage?: Passage }) {
   if (!passage) return <span>[{n}]</span>;
   const label = passage.heading ? `${passage.title} · ${passage.heading}` : passage.title;
@@ -178,6 +180,28 @@ export function CitationBadge({ n, passage }: { n: number; passage?: Passage }) 
     </Link>
   );
 }
+
+// Stable module-level component identity prevents React from unmounting/remounting
+// hovered badges on every streaming token update.
+function CiteBadgeNode(props: Record<string, unknown>) {
+  const citations = use(CitationsContext);
+  const n = Number(props["data-n"]);
+  return <CitationBadge n={n} passage={citations.get(n)} />;
+}
+
+const settledComponents = {
+  ...defaultMdxComponents,
+  pre: SettledPre,
+  img: "img",
+  "cite-badge": CiteBadgeNode,
+} as unknown as Components;
+
+const liveComponents = {
+  ...defaultMdxComponents,
+  pre: LivePre,
+  img: "img",
+  "cite-badge": CiteBadgeNode,
+} as unknown as Components;
 
 const MarkdownBlock = memo(function MarkdownBlock({
   text,
@@ -195,23 +219,11 @@ const MarkdownBlock = memo(function MarkdownBlock({
     file.data.citations = citations;
     const hast = processor.runSync(processor.parse(file), file);
 
-    const CiteComponent = (props: Record<string, unknown>) => {
-      const n = Number(props["data-n"]);
-      return <CitationBadge n={n} passage={citations.get(n)} />;
-    };
-
-    const components = {
-      ...defaultMdxComponents,
-      pre: streamed ? LivePre : SettledPre,
-      img: "img",
-      "cite-badge": CiteComponent,
-    } as unknown as Components;
-
     return toJsxRuntime(hast, {
       Fragment,
       jsx,
       jsxs,
-      components,
+      components: streamed ? liveComponents : settledComponents,
     });
   }, [text, streamed, citations]);
 
@@ -229,15 +241,17 @@ export function ChatMarkdown({
 }) {
   const blocks = useMemo(() => splitMarkdownBlocks(text), [text]);
   return (
-    <div className="prose prose-sm prose-no-margin">
-      {blocks.map((block, i) => (
-        <MarkdownBlock
-          key={i}
-          text={block}
-          live={live && i === blocks.length - 1}
-          citations={citations}
-        />
-      ))}
-    </div>
+    <CitationsContext value={citations}>
+      <div className="prose prose-sm prose-no-margin">
+        {blocks.map((block, i) => (
+          <MarkdownBlock
+            key={i}
+            text={block}
+            live={live && i === blocks.length - 1}
+            citations={citations}
+          />
+        ))}
+      </div>
+    </CitationsContext>
   );
 }
