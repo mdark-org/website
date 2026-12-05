@@ -70,7 +70,12 @@ function normalizeDocsUrl(raw: string): string | null {
       return null;
     }
   }
-  pathname = pathname.split("#", 1)[0]!.split("?", 1)[0]!;
+  pathname = pathname.split("#", 1)[0]!.split("?", 1)[0]!.replace(/\/+$/, "");
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
   return pathname.startsWith("/docs/") ? pathname : null;
 }
 
@@ -188,15 +193,15 @@ export function createTools(ctx: AgentContext) {
 
   const readPage = tool({
     description:
-      "Read the Markdown of one archive page. Use it after search/listRecent when a page looks relevant " +
-      "but the passage lacks detail, or directly on the current page URL when summarizing this page; " +
-      "pass `heading` to jump directly to a topic or `offset` to continue reading.",
+      "Read the Markdown of one archive page using an exact /docs/... url returned by search, listRecent, " +
+      "or [当前页面]. NEVER guess or construct a URL from a title or channel name—call search or listRecent first " +
+      "if you do not have the exact url. Pass `heading` to jump directly to a topic or `offset` to continue reading.",
     inputSchema: z.object({
       url: z
         .string()
         .min(6)
         .max(300)
-        .describe("Page path like /docs/... (full URL or #heading is also accepted)"),
+        .describe("Exact /docs/... path returned by search, listRecent, or [当前页面] (never guess from title/channel)"),
       heading: z.string().optional().describe("Optional section heading to jump to"),
       offset: z.number().int().min(0).default(0).describe("Character offset for reading further"),
     }),
@@ -206,7 +211,7 @@ export function createTools(ctx: AgentContext) {
         return {
           found: false,
           url,
-          text: `Invalid page path ${url}; expected a /docs/... path.`,
+          text: `Invalid page path ${url}; expected an exact /docs/... path from search, listRecent, or [当前页面].`,
         };
       }
       const page = await repo.readPage(ctx.runId, normalizedUrl, { heading, offset });
@@ -214,7 +219,7 @@ export function createTools(ctx: AgentContext) {
         return {
           found: false,
           url: normalizedUrl,
-          text: `Page ${normalizedUrl} is not in the archive.`,
+          text: `Page ${normalizedUrl} is not in the archive. Do not guess URLs; call search or listRecent first to obtain the exact /docs/... url.`,
         };
       }
       const end = page.offset + page.markdown.length;
