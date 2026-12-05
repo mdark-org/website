@@ -15,7 +15,8 @@ import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import { useCopyButton } from "fumadocs-ui/utils/use-copy-button";
 import { ArrowDownIcon, CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
 import type { AgentMessage } from "@/lib/agent/message";
-import { ChatMarkdown, collectCitations } from "@/components/chat-markdown";
+import { ChatMarkdown, collectCitationsPerMessage } from "@/components/chat-markdown";
+import type { Passage } from "@/lib/agent/tools";
 
 type ScrollState = {
   follow: boolean;
@@ -181,16 +182,20 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+const EMPTY_CITATIONS: ReadonlyMap<number, Passage> = new Map();
+
 const ChatMessage = memo(function ChatMessage({
   message,
   live,
   last,
+  citations,
   renderPart,
   onRetry,
 }: {
   message: AgentMessage;
   live: boolean;
   last: boolean;
+  citations: ReadonlyMap<number, Passage>;
   renderPart: (part: AgentMessage["parts"][number], live: boolean) => ReactNode;
   onRetry: () => void;
 }) {
@@ -204,16 +209,6 @@ const ChatMessage = memo(function ChatMessage({
       </div>
     );
   }
-
-  const searchKey = message.parts
-    .map((part) =>
-      part.type === "tool-search" && part.state === "output-available"
-        ? `${part.toolCallId}:${part.output?.passages.length ?? 0}`
-        : "",
-    )
-    .filter(Boolean)
-    .join("|");
-  const citations = useMemo(() => collectCitations(message.parts), [searchKey]);
 
   return (
     <div className="group/message flex flex-col gap-3 empty:hidden">
@@ -276,6 +271,21 @@ export function CustomChatMessages({
 }) {
   const busy = status === "streaming" || status === "submitted";
   const last = messages.at(-1);
+
+  const searchKey = messages
+    .flatMap((message) =>
+      message.role === "assistant"
+        ? message.parts.map((part) =>
+            part.type === "tool-search" && part.state === "output-available"
+              ? `${message.id}:${part.toolCallId}:${part.output?.passages.length ?? 0}`
+              : "",
+          )
+        : [],
+    )
+    .filter(Boolean)
+    .join("|");
+  const citationsByMessage = useMemo(() => collectCitationsPerMessage(messages), [searchKey]);
+
   const turns: AgentMessage[][] = [];
   let current: AgentMessage[] | undefined;
 
@@ -327,6 +337,7 @@ export function CustomChatMessages({
                 message={message}
                 live={busy && message === last}
                 last={message === last}
+                citations={citationsByMessage.get(message.id) ?? EMPTY_CITATIONS}
                 renderPart={renderPart}
                 onRetry={onRetry}
               />

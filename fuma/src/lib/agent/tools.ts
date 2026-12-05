@@ -13,6 +13,7 @@ export type AgentContext = {
   runId: number;
   embedding: EmbeddingConfig;
   rerank?: RerankConfig;
+  initialPassageNumber?: number;
 };
 
 export type Passage = {
@@ -87,7 +88,7 @@ function normalizeDocsUrl(raw: string): string | null {
  */
 export function createTools(ctx: AgentContext) {
   const repo = new RetrievalRepo(ctx.db);
-  let counter = 0;
+  let counter = ctx.initialPassageNumber ?? 0;
   // A second search usually re-finds the first one's results; repeating them
   // costs prompt tokens and gives the same section two numbers.
   const seen = new Map<string, number>();

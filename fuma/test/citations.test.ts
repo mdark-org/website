@@ -2,7 +2,7 @@ import type { UIMessageChunk } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ChatMarkdown, collectCitations } from "@/components/chat-markdown";
+import { ChatMarkdown, collectCitations, collectCitationsPerMessage } from "@/components/chat-markdown";
 import { sanitizeClientContext } from "@/lib/agent/chat";
 import {
   CitationSanitizer,
@@ -120,6 +120,55 @@ describe("ChatMarkdown & collectCitations", () => {
     expect(html).toContain("[99]");
     expect(html).toContain("<code>[1]</code>");
     expect(html).not.toContain("[[1]]");
+  });
+
+  test("collectCitationsPerMessage retains earlier turn citations for follow-up answers", () => {
+    const messages: AgentMessage[] = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "第一轮" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-search",
+            toolCallId: "tc1",
+            state: "output-available",
+            input: { query: "q1" },
+            output: { passages: samplePassages, text: "" },
+          } as AgentMessage["parts"][number],
+          { type: "text", text: "第一轮结论[1]。" },
+        ],
+      },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "追问细节" }] },
+      {
+        id: "a2",
+        role: "assistant",
+        parts: [{ type: "text", text: "补充第一轮中的依据[2]。" }],
+      },
+      { id: "u3", role: "user", parts: [{ type: "text", text: "再搜一期" }] },
+      {
+        id: "a3",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-search",
+            toolCallId: "tc2",
+            state: "output-available",
+            input: { query: "q2" },
+            output: {
+              passages: [{ ...samplePassages[0]!, n: 3, url: "/docs/opinion/opinion_0002" }],
+              text: "",
+            },
+          } as AgentMessage["parts"][number],
+          { type: "text", text: "综合前文[1]与新结果[3]。" },
+        ],
+      },
+    ];
+
+    const perMsg = collectCitationsPerMessage(messages);
+    expect(perMsg.get("a2")?.get(2)?.url).toBe("/docs/slang/0001_0100/slang_0001#权力的游戏 (1)");
+    expect(perMsg.get("a3")?.get(1)?.url).toBe("/docs/opinion/opinion_0001#案件梳理");
+    expect(perMsg.get("a3")?.get(3)?.url).toBe("/docs/opinion/opinion_0002");
   });
 });
 

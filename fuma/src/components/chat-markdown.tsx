@@ -97,6 +97,30 @@ export function collectCitations(parts: AgentMessage["parts"]): Map<number, Pass
   return map;
 }
 
+/**
+ * Builds per-message cumulative citation maps across all turns so follow-up answers
+ * that cite `[n]` from earlier turns still render clickable superscript badges.
+ */
+export function collectCitationsPerMessage(
+  messages: readonly AgentMessage[],
+): Map<string, ReadonlyMap<number, Passage>> {
+  const result = new Map<string, ReadonlyMap<number, Passage>>();
+  const cumulative = new Map<number, Passage>();
+
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts) {
+      if (part.type === "tool-search" && part.state === "output-available") {
+        for (const passage of part.output?.passages ?? []) {
+          cumulative.set(passage.n, passage);
+        }
+      }
+    }
+    result.set(message.id, new Map(cumulative));
+  }
+  return result;
+}
+
 /** Splits Markdown into top-level blocks so streaming only re-parses the active trailing block. */
 export function splitMarkdownBlocks(text: string): string[] {
   const blocks: string[] = [];
