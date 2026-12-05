@@ -1,5 +1,9 @@
 [
   {
+    "time": "2026-12-06",
+    "content": "1. 搜索迁移至 PostgreSQL 自建搜索\n2. 引入 Ask AI"
+  },
+  {
     "time": "2026-10-08",
     "content": "搜索接入 Algolia Search"
   },
