@@ -19,13 +19,17 @@
     "build": "vp build --mode=production"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.100",
+    "@ai-sdk/react": "4.0.196",
     "@better-auth/drizzle-adapter": "^1.7.7",
     "@fontsource/inter": "^5.2.8",
     "@fuma-comment/react": "1.5.1",
     "@fuma-comment/server": "^1.5.1",
+    "@fumadocs/ai-chat": "catalog:fumadocs",
     "@repo/source": "workspace:*",
     "@tanstack/react-router": "^1.170.44",
     "@tanstack/react-start": "^1.169.1",
+    "ai": "7.1.1",
     "any-date-parser": "^2.2.3",
     "better-auth": "^1.7.7",
     "class-variance-authority": "^0.7.1",

@@ -38,6 +38,15 @@ interface ENV {
   INDEX_WORKFLOW: Workflow<{ runId: number }>;
   SYNC_TOKEN?: string;
   GITHUB_TOKEN?: string;
+  CHAT_BASE_URL?: string;
+  CHAT_API_KEY?: string;
+  CHAT_MODEL?: string;
+  EMBEDDING_BASE_URL?: string;
+  EMBEDDING_API_KEY?: string;
+  EMBEDDING_MODEL?: string;
+  RERANK_BASE_URL?: string;
+  RERANK_API_KEY?: string;
+  RERANK_MODEL?: string;
   BASE_URL: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;

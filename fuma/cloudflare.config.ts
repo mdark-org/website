@@ -61,6 +61,14 @@ export default defineConfig(({ mode, isPreview }) => {
         // preview deploy 会忽略 secret
         SYNC_TOKEN: bindings.secret(),
         GITHUB_TOKEN: bindings.secret(),
+        CHAT_BASE_URL: bindings.text(`https://amr-link.open-design.ai/v1`),
+        CHAT_API_KEY: bindings.secret(),
+        CHAT_MODEL: bindings.text(`deepseek-v4.1-flash`),
+        EMBEDDING_BASE_URL: bindings.text(`https://api.siliconflow.cn/v1`),
+        EMBEDDING_API_KEY: bindings.secret(),
+        EMBEDDING_MODEL: bindings.text(`Qwen/Qwen3-Embedding-4B`),
+        RERANK_BASE_URL: bindings.text(`https://api.siliconflow.cn/v1`),
+        RERANK_MODEL: bindings.text(`Qwen/Qwen3-Reranker-4B`),
         BETTER_AUTH_SECRET: bindings.secret(),
         NEXT_PUBLIC_GAID: bindings.text(`G-ZJPDQWZKDS`),
         BASE_URL: bindings.text(

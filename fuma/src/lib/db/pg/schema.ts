@@ -1,4 +1,15 @@
-import { boolean, index, integer, jsonb, primaryKey, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { mdarkSchema } from "../../../../../packages/source/src/db/schema/pg/namespace";
 
 export const roles = mdarkSchema.table("roles", {
@@ -38,4 +49,15 @@ export const cache = mdarkSchema.table(
     insertedAt: timestamp("inserted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("cache_key_idx").on(table.key)],
+);
+
+export const chatRateLimits = mdarkSchema.table(
+  "chat_rate_limits",
+  {
+    key: text("key").primaryKey(),
+    hits: doublePrecision("hits").array().notNull().default([]),
+    blocked: boolean("blocked").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("chat_rate_limits_updated_idx").on(table.updatedAt)],
 );

@@ -7,6 +7,7 @@ export default defineConfig({
     "../packages/source/src/db/schema/pg/namespace.ts",
     "../packages/source/src/db/schema/pg/content.ts",
     "../packages/source/src/db/schema/pg/sync.ts",
+    "../packages/source/src/db/schema/pg/vector.ts",
   ],
   dialect: "postgresql",
   schemaFilter: ["mdark"],

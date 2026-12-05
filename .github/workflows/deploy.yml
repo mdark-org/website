@@ -28,6 +28,8 @@ jobs:
           INPUT_VARS: ${{ toJSON(vars) }}
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          CHAT_API_KEY: ${{ secrets.CHAT_API_KEY }}
+          EMBEDDING_API_KEY: ${{ secrets.EMBEDDING_API_KEY }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -41,6 +43,8 @@ jobs:
           const secrets = {
             SYNC_TOKEN: process.env.SYNC_TOKEN,
             GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+            CHAT_API_KEY: process.env.CHAT_API_KEY,
+            EMBEDDING_API_KEY: process.env.EMBEDDING_API_KEY,
             BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
             GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
             GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,

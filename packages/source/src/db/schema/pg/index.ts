@@ -2,12 +2,14 @@ import { defineRelationsPart } from "drizzle-orm/relations";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as sync from "./sync";
 import * as content from "./content";
+import * as vector from "./vector";
 
 export * from "./namespace";
 export * from "./content";
 export * from "./sync";
+export * from "./vector";
 
-export const schema = { ...sync, ...content };
+export const schema = { ...sync, ...content, ...vector };
 
 export const relationPart = defineRelationsPart(schema, (r) => ({
   sourceHeads: {

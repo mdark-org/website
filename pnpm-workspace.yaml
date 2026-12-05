@@ -34,9 +34,10 @@ catalogs:
     "tailwindcss": "^4.3.3"
     "@tailwindcss/vite": "^4.3.3"
   fumadocs:
-    "@fumadocs/base-ui": ^16.15.17
-    "fumadocs-ui": npm:@fumadocs/base-ui@16.15.17
-    "fumadocs-core": ^16.15.17
+    "@fumadocs/base-ui": 16.19.11
+    "fumadocs-ui": npm:@fumadocs/base-ui@16.19.11
+    "fumadocs-core": 16.19.11
+    "@fumadocs/ai-chat": 0.1.5
 patchedDependencies:
   fumadocs-core: patches/fumadocs-core.patch
 
@@ -52,3 +53,10 @@ peerDependencyRules:
   allowedVersions:
     vite: "*"
     vitest: "*"
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.163'
+  - '@ai-sdk/openai-compatible@3.0.100'
+  - '@ai-sdk/react@4.0.196'
+  - ai@7.1.1
+  - '@fumadocs/base-ui@16.19.11'
+  - fumadocs-core@16.19.11

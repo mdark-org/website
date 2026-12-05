@@ -1,0 +1,161 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e9ff6e37-403d-4f1d-8574-b7170f0b4134",
+  "prevIds": [
+    "0ac2834d-5857-4c73-9b97-d7b39dd3d9f9"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "mdark",
+        "chat_rate_limits"
+      ],
+      "writes": [
+        "s|tbl|mdark.chat_rate_limits",
+        "n|tbl|mdark.chat_rate_limits",
+        "e|tbl|mdark.chat_rate_limits",
+        "n|rel|mdark.chat_rate_limits",
+        "n|type|mdark.chat_rate_limits",
+        "n|rel|mdark.chat_rate_limits_pkey"
+      ],
+      "reads": [
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "chat_rate_limits",
+        "chat_rate_limits_updated_idx"
+      ],
+      "writes": [
+        "s|idx|mdark.chat_rate_limits_updated_idx",
+        "n|idx|mdark.chat_rate_limits_updated_idx",
+        "e|idx|mdark.chat_rate_limits_updated_idx",
+        "n|rel|mdark.chat_rate_limits_updated_idx"
+      ],
+      "reads": [
+        "n|tbl|mdark.chat_rate_limits",
+        "n|sch|mdark",
+        "n|col|mdark.chat_rate_limits.updated_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "name": "chat_rate_limits",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "hits",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "blocked",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "chat_rate_limits_updated_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "chat_rate_limits",
+        "name": "chat_rate_limits_pkey",
+        "columns": [
+          "key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

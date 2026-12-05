@@ -1,0 +1,420 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0ac2834d-5857-4c73-9b97-d7b39dd3d9f9",
+  "prevIds": [
+    "dec3e77f-c1bc-432e-a985-0e9be31ca8d4"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "mdark",
+        "section_chunks"
+      ],
+      "writes": [
+        "s|tbl|mdark.section_chunks",
+        "n|tbl|mdark.section_chunks",
+        "e|tbl|mdark.section_chunks",
+        "n|rel|mdark.section_chunks",
+        "n|type|mdark.section_chunks",
+        "n|rel|mdark.section_chunks_pkey"
+      ],
+      "reads": [
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "mdark",
+        "section_embeddings"
+      ],
+      "writes": [
+        "s|tbl|mdark.section_embeddings",
+        "n|tbl|mdark.section_embeddings",
+        "e|tbl|mdark.section_embeddings",
+        "n|rel|mdark.section_embeddings",
+        "n|type|mdark.section_embeddings",
+        "n|rel|mdark.section_embeddings_pkey"
+      ],
+      "reads": [
+        "n|sch|mdark"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "section_chunks",
+        "section_chunks_key"
+      ],
+      "writes": [
+        "s|idx|mdark.section_chunks_key",
+        "n|idx|mdark.section_chunks_key",
+        "e|idx|mdark.section_chunks_key",
+        "n|rel|mdark.section_chunks_key"
+      ],
+      "reads": [
+        "n|tbl|mdark.section_chunks",
+        "n|sch|mdark",
+        "n|col|mdark.section_chunks.revision_id",
+        "n|col|mdark.section_chunks.section_ordinal",
+        "n|col|mdark.section_chunks.chunk_ordinal"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "section_chunks",
+        "section_chunks_hash"
+      ],
+      "writes": [
+        "s|idx|mdark.section_chunks_hash",
+        "n|idx|mdark.section_chunks_hash",
+        "e|idx|mdark.section_chunks_hash",
+        "n|rel|mdark.section_chunks_hash"
+      ],
+      "reads": [
+        "n|tbl|mdark.section_chunks",
+        "n|sch|mdark",
+        "n|col|mdark.section_chunks.content_hash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "mdark",
+        "section_embeddings",
+        "section_embeddings_hnsw"
+      ],
+      "writes": [
+        "s|idx|mdark.section_embeddings_hnsw",
+        "n|idx|mdark.section_embeddings_hnsw",
+        "e|idx|mdark.section_embeddings_hnsw",
+        "n|rel|mdark.section_embeddings_hnsw"
+      ],
+      "reads": [
+        "n|tbl|mdark.section_embeddings",
+        "n|sch|mdark",
+        "n|col|mdark.section_embeddings.embedding"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "name": "section_chunks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "name": "section_embeddings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "id",
+        "type": "serial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "revision_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "section_ordinal",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "chunk_ordinal",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "chunker_version",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "content",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "content_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "content_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "embedding",
+        "type": "halfvec(2560)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "section_chunks_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "revision_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "section_ordinal",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "chunk_ordinal",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "section_chunks_hash",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "content_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "section_embeddings_hnsw",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "embedding",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "halfvec_cosine_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "m=16, ef_construction=64",
+        "method": "hnsw",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_embeddings",
+        "name": "section_embeddings_pkey",
+        "columns": [
+          "content_hash",
+          "model"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "mdark",
+        "table": "section_chunks",
+        "name": "section_chunks_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
