@@ -30,12 +30,14 @@ export type RateLimitResult = {
   retryAfterSec: number;
   limits: RateLimitCounts;
   remaining: RateLimitCounts;
+  resetSec: RateLimitCounts;
 };
 
 type CachedBlock = {
   untilMs: number;
   window: RateWindow;
   remaining: RateLimitCounts;
+  resetDeadlinesMs: RateLimitCounts;
 };
 
 const MAX_BLOCK_CACHE_SIZE = 4096;
@@ -78,6 +80,12 @@ export function getClientIp(request: Request): string {
   return clean || "local";
 }
 
+function windowResetSec(bucket: readonly number[], windowMs: number, nowMs: number): number {
+  if (bucket.length === 0) return 0;
+  const oldest = Math.min(...bucket);
+  return Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
+}
+
 /**
  * Computes sliding-window remaining quota and blocking retry-after from recorded timestamps.
  * Expects `hits` BEFORE recording the current request when `blocked === true`, or AFTER
@@ -109,9 +117,14 @@ export function evaluateSlidingWindow(
     hour: Math.max(0, hourWin.limit - counts.hour.length),
     day: Math.max(0, dayWin.limit - counts.day.length),
   };
+  const resetSec: RateLimitCounts = {
+    minute: windowResetSec(counts.minute, minWin.windowMs, nowMs),
+    hour: windowResetSec(counts.hour, hourWin.windowMs, nowMs),
+    day: windowResetSec(counts.day, dayWin.windowMs, nowMs),
+  };
 
   if (!blocked) {
-    return { allowed: true, retryAfterSec: 0, limits, remaining };
+    return { allowed: true, retryAfterSec: 0, limits, remaining, resetSec };
   }
 
   // Prefer reporting the widest blocking window so users get accurate wait guidance.
@@ -123,8 +136,7 @@ export function evaluateSlidingWindow(
   for (const win of priorityOrder) {
     const bucket = counts[win.name];
     if (bucket.length >= win.limit && bucket.length > 0) {
-      const oldest = Math.min(...bucket);
-      const waitSec = Math.max(1, Math.ceil((oldest + win.windowMs - nowMs) / 1000));
+      const waitSec = resetSec[win.name];
       if (!picked) {
         blockingWindow = win.name;
         picked = true;
@@ -141,6 +153,7 @@ export function evaluateSlidingWindow(
     retryAfterSec,
     limits,
     remaining,
+    resetSec,
   };
 }
 
@@ -198,6 +211,11 @@ async function consumeSlidingWindow(
       retryAfterSec: 0,
       limits: { minute: minWin.limit, hour: hourWin.limit, day: dayWin.limit },
       remaining: { minute: minWin.limit - 1, hour: hourWin.limit - 1, day: dayWin.limit - 1 },
+      resetSec: {
+        minute: Math.ceil(minWin.windowMs / 1000),
+        hour: Math.ceil(hourWin.windowMs / 1000),
+        day: Math.ceil(dayWin.windowMs / 1000),
+      },
     };
   }
 
@@ -222,6 +240,11 @@ export async function checkChatRateLimit(
       retryAfterSec: Math.max(1, Math.ceil((cachedIpBlock.untilMs - nowMs) / 1000)),
       limits: { minute: 8, hour: 20, day: 50 },
       remaining: cachedIpBlock.remaining,
+      resetSec: {
+        minute: Math.max(0, Math.ceil((cachedIpBlock.resetDeadlinesMs.minute - nowMs) / 1000)),
+        hour: Math.max(0, Math.ceil((cachedIpBlock.resetDeadlinesMs.hour - nowMs) / 1000)),
+        day: Math.max(0, Math.ceil((cachedIpBlock.resetDeadlinesMs.day - nowMs) / 1000)),
+      },
     };
   }
 
@@ -233,12 +256,48 @@ export async function checkChatRateLimit(
         untilMs: nowMs + ipResult.retryAfterSec * 1000,
         window: ipResult.window,
         remaining: ipResult.remaining,
+        resetDeadlinesMs: {
+          minute: nowMs + ipResult.resetSec.minute * 1000,
+          hour: nowMs + ipResult.resetSec.hour * 1000,
+          day: nowMs + ipResult.resetSec.day * 1000,
+        },
       },
       nowMs,
     );
   }
 
   return ipResult;
+}
+
+export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {
+  const headers: Record<string, string> = {
+    "X-RateLimit-Limit-Minute": String(result.limits.minute),
+    "X-RateLimit-Limit-Hour": String(result.limits.hour),
+    "X-RateLimit-Limit-Day": String(result.limits.day),
+    "X-RateLimit-Remaining-Minute": String(result.remaining.minute),
+    "X-RateLimit-Remaining-Hour": String(result.remaining.hour),
+    "X-RateLimit-Remaining-Day": String(result.remaining.day),
+    "X-RateLimit-Reset-Minute": String(result.resetSec.minute),
+    "X-RateLimit-Reset-Hour": String(result.resetSec.hour),
+    "X-RateLimit-Reset-Day": String(result.resetSec.day),
+  };
+  if (!result.allowed) {
+    headers["Retry-After"] = String(Math.max(1, result.retryAfterSec));
+    if (result.window) headers["X-RateLimit-Window"] = result.window;
+  }
+  return headers;
+}
+
+export function withRateLimitHeaders(response: Response, result: RateLimitResult): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(rateLimitHeaders(result))) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export function formatRateLimitMessage(result: RateLimitResult): string {
@@ -262,13 +321,7 @@ export function rateLimitResponse(result: RateLimitResult): Response {
     status: 429,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Retry-After": String(Math.max(1, result.retryAfterSec)),
-      "X-RateLimit-Limit-Minute": String(result.limits.minute),
-      "X-RateLimit-Limit-Hour": String(result.limits.hour),
-      "X-RateLimit-Limit-Day": String(result.limits.day),
-      "X-RateLimit-Remaining-Minute": String(result.remaining.minute),
-      "X-RateLimit-Remaining-Hour": String(result.remaining.hour),
-      "X-RateLimit-Remaining-Day": String(result.remaining.day),
+      ...rateLimitHeaders(result),
     },
   });
 }

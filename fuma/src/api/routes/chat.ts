@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { SyncRunRepo } from "@repo/source";
 import { createSourceDB } from "@/lib/db/db";
 import { handleChat } from "@/lib/agent/chat";
-import { checkChatRateLimit, rateLimitResponse } from "@/lib/agent/rate-limit";
+import { checkChatRateLimit, rateLimitResponse, withRateLimitHeaders } from "@/lib/agent/rate-limit";
 
 export const chatRoute = new Hono();
 
@@ -13,6 +13,8 @@ chatRoute.post("/chat", async (c) => {
   if (!limit.allowed) return rateLimitResponse(limit);
 
   const head = await new SyncRunRepo(db).getHead();
-  if (!head?.syncRunId) return c.json({ error: "no_published_content" }, 503);
-  return handleChat(c.req.raw, { db, runId: head.syncRunId, env });
+  const response = !head?.syncRunId
+    ? c.json({ error: "no_published_content" }, 503)
+    : await handleChat(c.req.raw, { db, runId: head.syncRunId, env });
+  return withRateLimitHeaders(response, limit);
 });

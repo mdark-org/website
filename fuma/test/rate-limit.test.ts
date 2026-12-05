@@ -6,6 +6,7 @@ import {
   evaluateSlidingWindow,
   getClientIp,
   rateLimitResponse,
+  withRateLimitHeaders,
   type RateLimitDb,
 } from "@/lib/agent/rate-limit";
 
@@ -165,7 +166,25 @@ describe("evaluateSlidingWindow & checkChatRateLimit", () => {
     const httpRes = rateLimitResponse(blockedDay);
     expect(httpRes.status).toBe(429);
     expect(httpRes.headers.get("Retry-After")).toBe(String(blockedDay.retryAfterSec));
+    expect(httpRes.headers.get("X-RateLimit-Window")).toBe("day");
+    expect(httpRes.headers.get("X-RateLimit-Remaining-Day")).toBe("0");
     expect(await httpRes.text()).toContain("50 次/天");
+  });
+
+  test("withRateLimitHeaders attaches X-RateLimit-* headers to allowed responses", async () => {
+    const mem = createInMemoryRateDb();
+    const res = await checkChatRateLimit(mem.db, reqForIp({ "cf-connecting-ip": "9.8.7.6" }), {
+      nowMs: 1_700_000_000_000,
+    });
+    const wrapped = withRateLimitHeaders(new Response("ok", { status: 200 }), res);
+
+    expect(wrapped.status).toBe(200);
+    expect(wrapped.headers.get("X-RateLimit-Limit-Minute")).toBe("8");
+    expect(wrapped.headers.get("X-RateLimit-Remaining-Minute")).toBe("7");
+    expect(wrapped.headers.get("X-RateLimit-Reset-Minute")).toBe("60");
+    expect(wrapped.headers.get("X-RateLimit-Remaining-Hour")).toBe("19");
+    expect(wrapped.headers.get("X-RateLimit-Remaining-Day")).toBe("49");
+    expect(wrapped.headers.get("Retry-After")).toBeNull();
   });
 
   test("evaluateSlidingWindow prefers widest violated window", () => {
