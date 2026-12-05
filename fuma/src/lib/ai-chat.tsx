@@ -231,7 +231,7 @@ function ReadPagePart({ part, live }: ReadPagePartProps) {
       )}
       {done && part.output?.found && part.output.truncated && part.output.totalLength ? (
         <span className="shrink-0 text-xs text-fd-muted-foreground/70 tabular-nums">
-          片段 {part.output.offset ?? 0}–{Math.min(part.output.totalLength, (part.output.offset ?? 0) + 6000)}/{part.output.totalLength}
+          片段 {part.output.offset ?? 0}–{Math.min(part.output.totalLength, (part.output.offset ?? 0) + (part.output.chunkLength ?? 15000))}/{part.output.totalLength}
         </span>
       ) : null}
     </div>

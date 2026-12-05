@@ -15,6 +15,7 @@ export type EmbeddingConfig = {
 // One request per batch keeps failures isolated and stays inside provider limits.
 export const EMBEDDING_BATCH = 20
 const EMBEDDING_INSERT_BATCH = 25
+const EMBEDDING_CHECKPOINT_GROUPS = 100
 const MAX_ATTEMPTS = 3
 
 /**
@@ -118,20 +119,29 @@ export async function embedMissingChunks(
     return { pending: pending.length, inserted: 0, dryRun: Boolean(options.dryRun) }
   }
 
-  const vectors = await embedTexts(config, pending.map((item) => item.content), options)
-  const rows = pending.map((item, index) => ({
-    contentHash: item.contentHash,
-    model: space,
-    // drizzle's halfvec codec stringifies the array to pgvector's text form.
-    embedding: vectors[index]!,
-  }))
-
   let inserted = 0
-  for (const batch of chunk(rows, EMBEDDING_INSERT_BATCH)) {
-    const written = await db.insert(sectionEmbedding).values(batch)
-      .onConflictDoNothing()
-      .returning({ contentHash: sectionEmbedding.contentHash })
-    inserted += written.length
+  let embeddedSoFar = 0
+  for (const group of chunk(pending, EMBEDDING_CHECKPOINT_GROUPS)) {
+    const vectors = await embedTexts(config, group.map((item) => item.content), {
+      batchSize: options.batchSize,
+      onProgress: options.onProgress
+        ? (done) => options.onProgress!(embeddedSoFar + done, pending.length)
+        : undefined,
+    })
+    embeddedSoFar += group.length
+
+    const rows = group.map((item, index) => ({
+      contentHash: item.contentHash,
+      model: space,
+      // drizzle's halfvec codec stringifies the array to pgvector's text form.
+      embedding: vectors[index]!,
+    }))
+    for (const batch of chunk(rows, EMBEDDING_INSERT_BATCH)) {
+      const written = await db.insert(sectionEmbedding).values(batch)
+        .onConflictDoNothing()
+        .returning({ contentHash: sectionEmbedding.contentHash })
+      inserted += written.length
+    }
   }
   return { pending: pending.length, inserted, dryRun: false }
 }

@@ -32,6 +32,7 @@ export type ReadPageToolOutput = {
   title?: string;
   heading?: string;
   offset?: number;
+  chunkLength?: number;
   totalLength?: number;
   truncated?: boolean;
   text: string;
@@ -232,6 +233,7 @@ export function createTools(ctx: AgentContext) {
         title: page.title,
         heading,
         offset: page.offset,
+        chunkLength: page.markdown.length,
         totalLength: page.totalLength,
         truncated: page.truncated,
         text: `# [${page.title}](${normalizedUrl})\n\n${page.markdown}${suffix}`,

@@ -11,6 +11,15 @@ const REAL_LEAK =
   '<｜DSML｜ parameter name="limit" string="false">15</｜DSML｜ parameter> ' +
   "</｜DSML｜ invoke> </｜DSML｜ calls>";
 
+const REAL_DOUBLE_BAR_LEAK =
+  '<｜｜DSML｜｜ calls> <｜｜DSML｜｜ invoke name="readPage"> ' +
+  '<｜｜DSML｜｜ parameter name="url" string="true">/docs/btnews/0501_0600/btnews_0541</｜｜DSML｜｜ parameter> ' +
+  '<｜｜DSML｜｜ parameter name="offset" string="false">25000</｜｜DSML｜｜ parameter> ' +
+  '</｜｜DSML｜｜ invoke> <｜｜DSML｜｜ invoke name="readPage"> ' +
+  '<｜｜DSML｜｜ parameter name="url" string="true">/docs/btnews/0501_0600/btnews_0541</｜｜DSML｜｜ parameter> ' +
+  '<｜｜DSML｜｜ parameter name="offset" string="false">31000</｜｜DSML｜｜ parameter> ' +
+  '</｜｜DSML｜｜ invoke> </｜｜DSML｜ calls>';
+
 describe("parseDsmlToolCalls & extractDsmlFromText", () => {
   test("parses fullwidth spaced DSML tags with string=true and string=false types", () => {
     const calls = parseDsmlToolCalls(REAL_LEAK);
@@ -23,6 +32,15 @@ describe("parseDsmlToolCalls & extractDsmlFromText", () => {
           limit: 15,
         },
       },
+    ]);
+  });
+
+  test("parses double fullwidth bar <｜｜DSML｜｜> with multiple invokes and asymmetric closing tag", () => {
+    const extracted = extractDsmlFromText(REAL_DOUBLE_BAR_LEAK);
+    expect(extracted.cleanText.trim()).toBe("");
+    expect(extracted.toolCalls).toEqual([
+      { toolName: "readPage", args: { url: "/docs/btnews/0501_0600/btnews_0541", offset: 25000 } },
+      { toolName: "readPage", args: { url: "/docs/btnews/0501_0600/btnews_0541", offset: 31000 } },
     ]);
   });
 
@@ -138,5 +156,96 @@ describe("dsmlToolCallMiddleware", () => {
     expect(searchedQueries).toEqual(["煤制油 罐体 食用油 运输 混装 曝光|2|15"]);
     expect(outputText).toBe("已基于检索结果完成总结[1]。");
     expect(outputText).not.toContain("DSML");
+  });
+
+  test("recovers split double-bar DSML readPage calls and avoids blank answer when toolChoice is none", async () => {
+    const readOffsets: number[] = [];
+    let step = 0;
+
+    const mockBase = new MockLanguageModelV3({
+      doStream: async ({ toolChoice }) => {
+        step += 1;
+        if (step === 1 && toolChoice?.type !== "none") {
+          // Split right inside `<｜｜DSML｜` + `｜ calls>`
+          const chunks = [
+            REAL_DOUBLE_BAR_LEAK.slice(0, 8),
+            REAL_DOUBLE_BAR_LEAK.slice(8, 20),
+            REAL_DOUBLE_BAR_LEAK.slice(20),
+          ];
+          return {
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: "text-start", id: "txt-0" });
+                for (const delta of chunks) {
+                  controller.enqueue({ type: "text-delta", id: "txt-0", delta });
+                }
+                controller.enqueue({ type: "text-end", id: "txt-0" });
+                controller.enqueue({
+                  type: "finish",
+                  finishReason: { unified: "stop", raw: "stop" },
+                  usage: {
+                    inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+                    outputTokens: { total: 20, text: 20, reasoning: undefined },
+                  },
+                });
+                controller.close();
+              },
+            }),
+          };
+        }
+
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: "text-start", id: "txt-1" });
+              controller.enqueue({ type: "text-delta", id: "txt-1", delta: REAL_DOUBLE_BAR_LEAK });
+              controller.enqueue({ type: "text-end", id: "txt-1" });
+              controller.enqueue({
+                type: "finish",
+                finishReason: { unified: "stop", raw: "stop" },
+                usage: {
+                  inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+                  outputTokens: { total: 10, text: 10, reasoning: undefined },
+                },
+              });
+              controller.close();
+            },
+          }),
+        };
+      },
+    });
+
+    const wrapped = wrapLanguageModel({
+      model: mockBase,
+      middleware: dsmlToolCallMiddleware(),
+    });
+
+    const result = streamText({
+      model: wrapped,
+      prompt: "继续读",
+      tools: {
+        readPage: tool({
+          inputSchema: z.object({
+            url: z.string(),
+            offset: z.number().optional(),
+          }),
+          execute: async ({ offset }) => {
+            readOffsets.push(offset ?? 0);
+            return { text: "chunk content" };
+          },
+        }),
+      },
+      prepareStep: ({ stepNumber }) => (stepNumber >= 1 ? { activeTools: [], toolChoice: "none" } : {}),
+      stopWhen: ({ steps }) => steps.length >= 2,
+    });
+
+    const outputTextParts: string[] = [];
+    for await (const chunk of result.fullStream) {
+      if (chunk.type === "text-delta") outputTextParts.push(chunk.text);
+    }
+    const finalOutput = outputTextParts.join("");
+    expect(readOffsets).toEqual([25000, 31000]);
+    expect(finalOutput).not.toContain("DSML");
+    expect(finalOutput.length).toBeGreaterThan(0);
   });
 });

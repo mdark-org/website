@@ -5,16 +5,21 @@ export type ParsedDsmlToolCall = {
   args: Record<string, unknown>;
 };
 
-const DSML_PREFIX_FULL = "<\uFF5CDSML\uFF5C";
-const DSML_PREFIX_ASCII = "<|DSML|";
-const DSML_PREFIX_RE = /<(?:\uFF5CDSML\uFF5C|\|DSML\|)/i;
-const DSML_OPEN_CALLS_RE = /^<(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*(?:function_)?calls\b/i;
-const DSML_CLOSE_CALLS_RE = /<\/(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*(?:function_)?calls\s*>/i;
-const DSML_CLOSE_INVOKE_RE = /<\/(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*invoke\s*>/i;
+// DeepSeek proxies sometimes emit 1 or 2 fullwidth (｜) or ASCII (|) bars
+// around DSML, occasionally with asymmetric closing bar counts like `</｜｜DSML｜ calls>`.
+const DSML_PREFIX_RE = /<[|\uFF5C]+DSML[|\uFF5C]+/i;
+const DSML_COMPLETE_OPEN_RE = /<[|\uFF5C]+DSML[|\uFF5C]+[^>]*>/i;
+const DSML_PARTIAL_TAIL_RE = /<(?:[|\uFF5C]+(?:D(?:S(?:M(?:L(?:[|\uFF5C]+[^>]*)?)?)?)?)?)?$/i;
+const DSML_OPEN_CALLS_RE = /^<[|\uFF5C]+DSML[|\uFF5C]+\s*(?:function_)?calls\b/i;
+const DSML_CLOSE_CALLS_RE = /<\/[|\uFF5C]+DSML[|\uFF5C]+\s*(?:function_)?calls\s*>/i;
+const DSML_CLOSE_INVOKE_RE = /<\/[|\uFF5C]+DSML[|\uFF5C]+\s*invoke\s*>/i;
 const DSML_INVOKE_RE =
-  /<(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*invoke\s*>/gi;
+  /<[|\uFF5C]+DSML[|\uFF5C]+\s*invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/[|\uFF5C]+DSML[|\uFF5C]+\s*invoke\s*>/gi;
 const DSML_PARAM_RE =
-  /<(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?\s*>([\s\S]*?)<\/(?:\uFF5CDSML\uFF5C|\|DSML\|)\s*parameter\s*>/gi;
+  /<[|\uFF5C]+DSML[|\uFF5C]+\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?\s*>([\s\S]*?)<\/[|\uFF5C]+DSML[|\uFF5C]+\s*parameter\s*>/gi;
+
+const EMPTY_STRIPPED_FALLBACK =
+  "（本轮工具检索已达上限，请缩小问题范围或指定具体节目小节继续查询。）";
 
 function parseParamValue(rawValue: string, stringAttr?: string): unknown {
   if (stringAttr === "true") return rawValue;
@@ -93,33 +98,17 @@ export function extractDsmlFromText(input: string): {
   return { cleanText, toolCalls };
 }
 
-function getPotentialPrefixStart(buffer: string, prefix: string): number | undefined {
-  const lowerBuf = buffer.toLowerCase();
-  const lowerPrefix = prefix.toLowerCase();
-  const idx = lowerBuf.indexOf(lowerPrefix);
-  if (idx >= 0) return idx;
+function findNextDsmlBoundary(buffer: string): { index: number; complete: boolean } | undefined {
+  const completeMatch = DSML_COMPLETE_OPEN_RE.exec(buffer);
+  const partialMatch = DSML_PARTIAL_TAIL_RE.exec(buffer);
 
-  for (let len = Math.min(buffer.length, lowerPrefix.length - 1); len > 0; len--) {
-    if (lowerBuf.endsWith(lowerPrefix.slice(0, len))) {
-      return buffer.length - len;
-    }
+  if (completeMatch && (!partialMatch || completeMatch.index <= partialMatch.index)) {
+    return { index: completeMatch.index, complete: true };
+  }
+  if (partialMatch) {
+    return { index: partialMatch.index, complete: false };
   }
   return undefined;
-}
-
-function findNextDsmlBoundary(buffer: string): { index: number; complete: boolean } | undefined {
-  const fullIdx = getPotentialPrefixStart(buffer, DSML_PREFIX_FULL);
-  const asciiIdx = getPotentialPrefixStart(buffer, DSML_PREFIX_ASCII);
-  let index: number | undefined;
-  if (fullIdx !== undefined && asciiIdx !== undefined) {
-    index = Math.min(fullIdx, asciiIdx);
-  } else {
-    index = fullIdx ?? asciiIdx;
-  }
-  if (index === undefined) return undefined;
-  const tail = buffer.slice(index);
-  const complete = tail.length >= DSML_PREFIX_ASCII.length && DSML_PREFIX_RE.test(tail);
-  return { index, complete };
 }
 
 function createDsmlToolCallId() {
@@ -139,14 +128,18 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
       const allowTools = params.toolChoice?.type !== "none";
       const content: typeof result.content = [];
       let recovered = false;
+      let strippedWithoutTools = false;
+      let hasText = false;
 
       for (const part of result.content) {
         if (part.type !== "text" || !DSML_PREFIX_RE.test(part.text)) {
+          if (part.type === "text" && part.text.trim()) hasText = true;
           content.push(part);
           continue;
         }
         const { cleanText, toolCalls } = extractDsmlFromText(part.text);
         if (cleanText.trim()) {
+          hasText = true;
           content.push({ type: "text", text: cleanText });
         }
         if (allowTools) {
@@ -159,7 +152,13 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
               input: JSON.stringify(call.args),
             });
           }
+        } else {
+          strippedWithoutTools = true;
         }
+      }
+
+      if (strippedWithoutTools && !hasText) {
+        content.push({ type: "text", text: EMPTY_STRIPPED_FALLBACK });
       }
 
       if (recovered && result.finishReason.unified === "stop") {
@@ -181,6 +180,8 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
       const startedTextIds = new Set<string>();
       const buffers = new Map<string, string>();
       let recoveredCount = 0;
+      let strippedWithoutTools = false;
+      let emittedTextLength = 0;
 
       const emitText = (
         controller: TransformStreamDefaultController<StreamChunk>,
@@ -188,6 +189,7 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
         text: string,
       ) => {
         if (!text) return;
+        emittedTextLength += text.trim().length;
         if (!startedTextIds.has(id)) {
           const startChunk = delayedTextStarts.get(id);
           delayedTextStarts.delete(id);
@@ -201,7 +203,10 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
         controller: TransformStreamDefaultController<StreamChunk>,
         calls: ParsedDsmlToolCall[],
       ) => {
-        if (!allowTools) return;
+        if (!allowTools) {
+          strippedWithoutTools = true;
+          return;
+        }
         for (const call of calls) {
           recoveredCount += 1;
           controller.enqueue({
@@ -241,7 +246,7 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
                   }
 
                   if (!boundary.complete) {
-                    // Partial `<｜DSML｜` prefix at tail; wait for more deltas.
+                    // Partial `<｜｜DSML｜｜ ...` prefix at tail; wait for more deltas.
                     break;
                   }
 
@@ -254,7 +259,9 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
 
                   const blockEnd = closeMatch.index + closeMatch[0].length;
                   const block = buf.slice(0, blockEnd);
-                  emitRecoveredCalls(controller, parseDsmlToolCalls(block));
+                  const calls = parseDsmlToolCalls(block);
+                  if (!allowTools) strippedWithoutTools = true;
+                  emitRecoveredCalls(controller, calls);
                   buf = buf.slice(blockEnd);
                 }
 
@@ -268,10 +275,12 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
                 if (remaining) {
                   const { cleanText, toolCalls } = extractDsmlFromText(remaining);
                   emitText(controller, chunk.id, cleanText);
+                  if (DSML_PREFIX_RE.test(remaining) && !allowTools) strippedWithoutTools = true;
                   emitRecoveredCalls(controller, toolCalls);
                 }
                 if (startedTextIds.has(chunk.id)) {
                   controller.enqueue(chunk);
+                  startedTextIds.delete(chunk.id);
                 } else {
                   delayedTextStarts.delete(chunk.id);
                 }
@@ -284,6 +293,7 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
                   if (remaining) {
                     const { cleanText, toolCalls } = extractDsmlFromText(remaining);
                     emitText(controller, textId, cleanText);
+                    if (DSML_PREFIX_RE.test(remaining) && !allowTools) strippedWithoutTools = true;
                     emitRecoveredCalls(controller, toolCalls);
                   }
                   if (startedTextIds.has(textId)) {
@@ -292,6 +302,16 @@ export function dsmlToolCallMiddleware(): LanguageModelMiddleware {
                   } else {
                     delayedTextStarts.delete(textId);
                   }
+                }
+                if (strippedWithoutTools && emittedTextLength === 0) {
+                  const fallbackId = "dsml-fallback";
+                  controller.enqueue({ type: "text-start", id: fallbackId } as StreamChunk);
+                  controller.enqueue({
+                    type: "text-delta",
+                    id: fallbackId,
+                    delta: EMPTY_STRIPPED_FALLBACK,
+                  } as StreamChunk);
+                  controller.enqueue({ type: "text-end", id: fallbackId } as StreamChunk);
                 }
                 if (recoveredCount > 0 && chunk.finishReason.unified === "stop") {
                   controller.enqueue({

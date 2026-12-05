@@ -1,5 +1,5 @@
 import { WorkflowEntrypoint, WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import { chunkRunSections, indexRunSections } from "@repo/source/search";
+import { chunkRunSections, embedMissingChunks, indexRunSections } from "@repo/source/search";
 import type { Env, SyncParams } from "@/worker";
 import { createSourceDB } from "@/lib/db/db";
 
@@ -29,6 +29,23 @@ export class IndexWorkflow extends WorkflowEntrypoint<Env, SyncParams> {
       timeout: '1 hour',
     }, () => chunkRunSections(db, runId))
 
-    return { sections, chunks }
+    const embeddingConfig = {
+      baseUrl: this.env.EMBEDDING_BASE_URL ?? "",
+      apiKey: this.env.EMBEDDING_API_KEY ?? "",
+      model: this.env.EMBEDDING_MODEL ?? "",
+    };
+    const embeddings =
+      embeddingConfig.baseUrl && embeddingConfig.apiKey && embeddingConfig.model
+        ? await step.do('embed-pg-chunks', {
+            retries: {
+              limit: 5,
+              backoff: 'constant',
+              delay: '10 seconds',
+            },
+            timeout: '1 hour',
+          }, () => embedMissingChunks(db, runId, embeddingConfig))
+        : { pending: 0, inserted: 0, dryRun: false, skipped: true };
+
+    return { sections, chunks, embeddings }
   }
 }

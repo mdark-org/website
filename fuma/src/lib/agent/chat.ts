@@ -23,8 +23,8 @@ export type ChatRequest = {
 /** The page the panel was opened from, sent as a `data-client` part. */
 type ClientContext = { location?: string; title?: string };
 
-// One initial tool step plus follow-up reads/retries still leaves a step for the answer.
-const MAX_STEPS = 5;
+// One initial tool step plus follow-up deep reads/retries still leaves a step for synthesis.
+const MAX_STEPS = 7;
 
 /**
  * The system prompt. It is static so the request prefix stays cacheable, and
@@ -125,9 +125,16 @@ export async function handleChat(
     }),
     tools: agentTools,
     stopWhen: isStepCount(MAX_STEPS),
-    // The last step disables tools so an exhausted budget still yields a final answer.
+    // The last step strips all tools so an exhausted budget synthesizes an answer
+    // instead of prompting another tool call.
     prepareStep: ({ stepNumber }) => {
-      if (stepNumber === MAX_STEPS - 1) return { toolChoice: "none" };
+      if (stepNumber === MAX_STEPS - 1) {
+        return {
+          activeTools: [],
+          toolChoice: "none",
+          instructions: `${INSTRUCTIONS}\n\n注意：本轮工具调用次数已用完，禁止再输出任何工具调用标记，请直接基于已有检索内容给出最终完整回答。`,
+        };
+      }
       return {};
     },
     temperature: 0.2,
