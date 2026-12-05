@@ -1,5 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { wrapLanguageModel } from "ai";
 import type { RerankConfig } from "@repo/source/search";
+import { dsmlToolCallMiddleware } from "./dsml";
 
 export type ChatEnv = {
   CHAT_BASE_URL?: string;
@@ -35,7 +37,10 @@ export function chatModel(env: ChatEnv) {
   if (!env.CHAT_MODEL) {
     throw new Error("CHAT_MODEL is required");
   }
-  return createChatProvider(env).chatModel(env.CHAT_MODEL);
+  return wrapLanguageModel({
+    model: createChatProvider(env).chatModel(env.CHAT_MODEL),
+    middleware: dsmlToolCallMiddleware(),
+  });
 }
 
 /**
