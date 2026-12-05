@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { AIChatProvider, AIChatSearch } from "@fumadocs/ai-chat";
+import { AIChatHeader, AIChatInput, AIChatProvider, AIChatSearch } from "@fumadocs/ai-chat";
 import Link from "fumadocs-core/link";
 import { ChevronRightIcon, FileTextIcon, ListFilterIcon, Loader2Icon } from "lucide-react";
 import type { AgentMessage, DateRangeInput } from "@/lib/agent/message";
+import { CustomChatMessages } from "@/components/chat-messages";
 
 /**
  * UI strings for the ask panel. The library defaults are English; the site is
@@ -71,6 +72,8 @@ export function saveDevMessages(messages: AgentMessage[]): void {
   }
 }
 
+const LocalChatContext = createContext<ReturnType<typeof useChat<AgentMessage>> | null>(null);
+
 export function AIChat({ children }: { children: ReactNode }) {
   const chat = useChat<AgentMessage>({
     id: "ask",
@@ -102,9 +105,48 @@ export function AIChat({ children }: { children: ReactNode }) {
   }, [chat.messages, chat.status]);
 
   return (
-    <AIChatProvider chat={chat} renderPart={renderPart} description="基于文稿语料检索作答。">
-      {children}
-    </AIChatProvider>
+    <LocalChatContext value={chat}>
+      <AIChatProvider chat={chat} renderPart={renderPart} description="基于文稿语料检索作答。">
+        {children}
+      </AIChatProvider>
+    </LocalChatContext>
+  );
+}
+
+export function AIChatPanel() {
+  const chat = use(LocalChatContext);
+  if (!chat) return null;
+
+  const sendMessage = (text: string) => {
+    void chat.sendMessage({
+      role: "user",
+      parts: [
+        {
+          type: "data-client",
+          data: {
+            location: window.location.href,
+            title: document.title,
+          },
+        },
+        { type: "text", text },
+      ],
+    });
+  };
+
+  return (
+    <div className="flex size-full flex-col">
+      <AIChatHeader />
+      <CustomChatMessages
+        className="flex-1"
+        messages={chat.messages}
+        status={chat.status}
+        error={chat.error}
+        onSend={sendMessage}
+        onRetry={() => void chat.regenerate()}
+        renderPart={renderPart}
+      />
+      <AIChatInput className="mx-3 mb-3" />
+    </div>
   );
 }
 

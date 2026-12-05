@@ -1,13 +1,17 @@
 import type { UIMessageChunk } from "ai";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { ChatMarkdown, collectCitations } from "@/components/chat-markdown";
+import { sanitizeClientContext } from "@/lib/agent/chat";
 import {
-  CitationLinkifier,
+  CitationSanitizer,
   createCitationLinkTransform,
   encodeMarkdownUrl,
 } from "@/lib/agent/citations";
-import { loadDevMessages, saveDevMessages } from "@/lib/ai-chat";
 import type { AgentMessage } from "@/lib/agent/message";
 import type { Passage } from "@/lib/agent/tools";
+import { loadDevMessages, saveDevMessages } from "@/lib/ai-chat";
 
 const samplePassages: Passage[] = [
   {
@@ -30,31 +34,27 @@ const samplePassages: Passage[] = [
   },
 ];
 
-describe("CitationLinkifier", () => {
-  test("linkifies [n] split across streaming chunks", () => {
-    const linkifier = new CitationLinkifier(() => samplePassages);
+describe("CitationSanitizer", () => {
+  test("preserves plain [n] and strips accidental [[n]](url) or [n](url) wrappers for known passages", () => {
+    const sanitizer = new CitationSanitizer(() => samplePassages);
     const out =
-      linkifier.push("火炬系胜出[") +
-      linkifier.push("1]") +
-      linkifier.push("，细节见后文[2") +
-      linkifier.push("]。") +
-      linkifier.flush();
+      sanitizer.push("火炬系胜出[[1]") +
+      sanitizer.push("](/docs/opinion/opinion_0001#案件梳理)，") +
+      sanitizer.push("细节见[2](/docs/slang/0001_0100/slang_0001)与[1]。") +
+      sanitizer.flush();
 
-    expect(out).toBe(
-      "火炬系胜出[[1]](/docs/opinion/opinion_0001#%E6%A1%88%E4%BB%B6%E6%A2%B3%E7%90%86)，" +
-        "细节见后文[[2]](/docs/slang/0001_0100/slang_0001#%E6%9D%83%E5%8A%9B%E7%9A%84%E6%B8%B8%E6%88%8F%20%281%29)。",
-    );
+    expect(out).toBe("火炬系胜出[1]，细节见[2]与[1]。");
   });
 
-  test("ignores unknown numbers, existing links, inline code, and fenced code", () => {
-    const linkifier = new CitationLinkifier(() => samplePassages);
+  test("preserves named title links, unknown numbers, inline code, and fenced code", () => {
+    const sanitizer = new CitationSanitizer(() => samplePassages);
     const out =
-      linkifier.push(
-        "已链接 [1](/docs/x) 和数字 [99]，行内 `[1]`，\n```md\n代码块 [1]\n```\n正文 [1]。",
-      ) + linkifier.flush();
+      sanitizer.push(
+        "参考[【高见1】](/docs/opinion/opinion_0001)和[99](/docs/x)，行内 `[[1]](/docs/a)`，\n```md\n[[1]](/docs/b)\n```\n结论[1]。",
+      ) + sanitizer.flush();
 
     expect(out).toBe(
-      "已链接 [1](/docs/x) 和数字 [99]，行内 `[1]`，\n```md\n代码块 [1]\n```\n正文 [[1]](/docs/opinion/opinion_0001#%E6%A1%88%E4%BB%B6%E6%A2%B3%E7%90%86)。",
+      "参考[【高见1】](/docs/opinion/opinion_0001)和[99](/docs/x)，行内 `[[1]](/docs/a)`，\n```md\n[[1]](/docs/b)\n```\n结论[1]。",
     );
   });
 
@@ -64,12 +64,12 @@ describe("CitationLinkifier", () => {
 });
 
 describe("createCitationLinkTransform", () => {
-  test("rewrites text deltas inline without emitting bottom data-sources cards", async () => {
+  test("keeps clean [n] markers without emitting bottom data-sources cards", async () => {
     const input = new ReadableStream<UIMessageChunk>({
       start(controller) {
         controller.enqueue({ type: "text-start", id: "t1" });
-        controller.enqueue({ type: "text-delta", id: "t1", delta: "结论[" });
-        controller.enqueue({ type: "text-delta", id: "t1", delta: "1]。" });
+        controller.enqueue({ type: "text-delta", id: "t1", delta: "结论[[1]](/docs/opinion/" });
+        controller.enqueue({ type: "text-delta", id: "t1", delta: "opinion_0001)。" });
         controller.enqueue({ type: "text-end", id: "t1" });
         controller.enqueue({ type: "finish", finishReason: "stop" });
         controller.close();
@@ -88,8 +88,62 @@ describe("createCitationLinkTransform", () => {
       .filter((c): c is Extract<UIMessageChunk, { type: "text-delta" }> => c.type === "text-delta")
       .map((c) => c.delta)
       .join("");
-    expect(deltas).toBe("结论[[1]](/docs/opinion/opinion_0001#%E6%A1%88%E4%BB%B6%E6%A2%B3%E7%90%86)。");
+    expect(deltas).toBe("结论[1]。");
     expect(chunks.some((c) => (c as { type: string }).type === "data-sources")).toBe(false);
+  });
+});
+
+describe("ChatMarkdown & collectCitations", () => {
+  test("renders known [n] as superscript badge links while skipping code and unknown numbers", () => {
+    const map = collectCitations([
+      {
+        type: "tool-search",
+        toolCallId: "tc1",
+        state: "output-available",
+        input: { query: "test" },
+        output: { passages: samplePassages, text: "" },
+      },
+    ] as AgentMessage["parts"]);
+
+    const html = renderToStaticMarkup(
+      createElement(ChatMarkdown, {
+        text: "关键转折[1][2]与[99]，行内 `[1]`。",
+        live: false,
+        citations: map,
+      }),
+    );
+
+    expect(html).toContain('href="/docs/opinion/opinion_0001#案件梳理"');
+    expect(html).toContain('href="/docs/slang/0001_0100/slang_0001#权力的游戏 (1)"');
+    expect(html).toContain(">1</a>");
+    expect(html).toContain(">2</a>");
+    expect(html).toContain("[99]");
+    expect(html).toContain("<code>[1]</code>");
+    expect(html).not.toContain("[[1]]");
+  });
+});
+
+describe("sanitizeClientContext", () => {
+  test("accepts full location.href URLs under /docs/ as well as relative paths", () => {
+    expect(
+      sanitizeClientContext({
+        title: "【高见】储能新时代",
+        location: "https://preview.mdark.org/docs/opinion/opinion_26_11_03?foo=1#top",
+      }),
+    ).toEqual({
+      title: "【高见】储能新时代",
+      location: "/docs/opinion/opinion_26_11_03",
+    });
+
+    expect(
+      sanitizeClientContext({
+        title: "首页",
+        location: "https://preview.mdark.org/",
+      }),
+    ).toEqual({
+      title: "首页",
+      location: undefined,
+    });
   });
 });
 

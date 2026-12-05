@@ -1,8 +1,8 @@
 "use client";
 
 import { DocsLayout as Layout, type DocsLayoutProps } from "fumadocs-ui/layouts/docs";
-import { AIChatPanel, useAIChat } from "@fumadocs/ai-chat";
-import { AIChat } from "@/lib/ai-chat";
+import { useAIChat } from "@fumadocs/ai-chat";
+import { AIChat, AIChatPanel } from "@/lib/ai-chat";
 
 /**
  * The docs layout with the ask panel. It is the only way to open the chat:

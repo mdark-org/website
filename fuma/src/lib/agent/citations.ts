@@ -5,12 +5,16 @@ export function encodeMarkdownUrl(url: string): string {
   return encodeURI(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
 }
 
+const CITATION_LINK_PREFIX_RE = /^\[?\[(\d{1,3})\]\]?\(((?:\/docs\/|https?:\/\/)[^)\s]+)\)/;
+const PARTIAL_CITATION_LINK_RE = /^\[?\[(?:\d{0,3}\]?(?:\](?:\([^)\n]*)?)?)?$/;
+
 /**
- * Stateful streaming rewriter that turns `[n]` citation markers emitted by the
- * model into clickable Markdown links `[[n]](url)` while skipping fenced/inline
- * code and already-linked `[n](...)` spans.
+ * Streaming normalizer that keeps `[n]` citations clean in message text by
+ * stripping any accidental `[n](/docs/...)` or `[[n]](/docs/...)` wrapper
+ * emitted by the model for a known passage number, while leaving code spans
+ * and named title links `[Title](/docs/...)` intact.
  */
-export class CitationLinkifier {
+export class CitationSanitizer {
   private pending = "";
   private inFence: string | null = null;
   private atLineStart = true;
@@ -29,8 +33,7 @@ export class CitationLinkifier {
   }
 
   private drain(text: string, eof: boolean): string {
-    const passages = this.getPassages();
-    const byNumber = new Map<number, Passage>(passages.map((p) => [p.n, p]));
+    const known = new Set<number>(this.getPassages().map((p) => p.n));
     let out = "";
     let i = 0;
 
@@ -75,19 +78,15 @@ export class CitationLinkifier {
 
       if (!this.inInlineCode && ch === "[") {
         const rest = text.slice(i);
-        // Hold incomplete `[`, `[1`, or `[1]` at chunk boundary until the next character arrives.
-        if (!eof && /^\[(?:\d{0,3}\]?)?$/.test(rest)) {
+        if (!eof && PARTIAL_CITATION_LINK_RE.test(rest)) {
           break;
         }
-        const match = rest.match(/^\[(\d{1,3})\]/);
-        if (match) {
+        const prevChar = out.at(-1) ?? "";
+        const match = rest.match(CITATION_LINK_PREFIX_RE);
+        if (match && prevChar !== "!") {
           const n = Number(match[1]);
-          const passage = byNumber.get(n);
-          const prevChar = out.at(-1) ?? "";
-          const nextChar = rest[match[0].length] ?? "";
-          const alreadyLinked = prevChar === "[" || prevChar === "!" || nextChar === "(" || nextChar === ":";
-          if (passage && !alreadyLinked) {
-            out += `[[${n}]](${encodeMarkdownUrl(passage.url)})`;
+          if (known.has(n)) {
+            out += `[${n}]`;
             this.atLineStart = false;
             i += match[0].length;
             continue;
@@ -106,12 +105,14 @@ export class CitationLinkifier {
 }
 
 /**
- * Wraps a UIMessage chunk stream to linkify `[n]` citations inline in real time.
+ * Wraps a UIMessage chunk stream to keep `[n]` citation markers free of
+ * redundant inline Markdown URL wrappers; the client renders `[n]` using the
+ * structured `tool-search` passage metadata.
  */
 export function createCitationLinkTransform(
   getPassages: () => readonly Passage[],
 ): TransformStream<UIMessageChunk, UIMessageChunk> {
-  const linkifier = new CitationLinkifier(getPassages);
+  const sanitizer = new CitationSanitizer(getPassages);
   let activeTextId: string | null = null;
 
   return new TransformStream<UIMessageChunk, UIMessageChunk>({
@@ -123,14 +124,14 @@ export function createCitationLinkTransform(
       }
       if (chunk.type === "text-delta") {
         activeTextId = chunk.id;
-        const rewritten = linkifier.push(chunk.delta);
-        if (rewritten) {
-          controller.enqueue({ ...chunk, delta: rewritten });
+        const cleaned = sanitizer.push(chunk.delta);
+        if (cleaned) {
+          controller.enqueue({ ...chunk, delta: cleaned });
         }
         return;
       }
       if (chunk.type === "text-end") {
-        const rest = linkifier.flush();
+        const rest = sanitizer.flush();
         if (rest && activeTextId === chunk.id) {
           controller.enqueue({ type: "text-delta", id: chunk.id, delta: rest });
         }
@@ -141,7 +142,7 @@ export function createCitationLinkTransform(
       controller.enqueue(chunk);
     },
     flush(controller) {
-      const rest = linkifier.flush();
+      const rest = sanitizer.flush();
       if (rest && activeTextId) {
         controller.enqueue({ type: "text-delta", id: activeTextId, delta: rest });
       }
