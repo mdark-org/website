@@ -2,8 +2,10 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { wrapLanguageModel } from "ai";
 import type { RerankConfig } from "@repo/source/search";
 import { dsmlToolCallMiddleware } from "./dsml";
+import type { ChatMetricsDataset } from "./observability";
 
 export type ChatEnv = {
+  NODE_ENV?: string;
   CHAT_BASE_URL?: string;
   CHAT_API_KEY?: string;
   CHAT_MODEL?: string;
@@ -13,6 +15,8 @@ export type ChatEnv = {
   RERANK_BASE_URL?: string;
   RERANK_API_KEY?: string;
   RERANK_MODEL?: string;
+  CHAT_METRICS?: ChatMetricsDataset;
+  BETTER_AUTH_SECRET?: string;
 };
 
 const DEFAULT_RERANK_MODEL = "Qwen/Qwen3-Reranker-4B";

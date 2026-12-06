@@ -6,6 +6,7 @@ import {
   type EmbeddingConfig,
   type RecentPageItem,
   type RerankConfig,
+  type RetrieveMetrics,
 } from "@repo/source/search";
 
 export type AgentContext = {
@@ -14,6 +15,8 @@ export type AgentContext = {
   embedding: EmbeddingConfig;
   rerank?: RerankConfig;
   initialPassageNumber?: number;
+  onToolCall?: (toolName: "search" | "readPage" | "listRecent") => void;
+  onRetrieveMetrics?: (metrics: RetrieveMetrics) => void;
 };
 
 export type Passage = {
@@ -119,6 +122,7 @@ export function createTools(ctx: AgentContext) {
       limit: z.number().int().min(1).max(15).default(12).describe("Passages to return (use 10-15 for broad topics)"),
     }),
     execute: async ({ query, queries, channel, dateRange, limit }) => {
+      ctx.onToolCall?.("search");
       const searchQueries = [query, ...(queries ?? [])];
       const sections = await repo.retrieveMany(ctx.runId, searchQueries, ctx.embedding, {
         limit,
@@ -126,6 +130,7 @@ export function createTools(ctx: AgentContext) {
         dateRange,
         rerank: ctx.rerank,
         rerankQuery: searchQueries.join(" "),
+        onMetrics: ctx.onRetrieveMetrics,
       });
       const passages: Passage[] = [];
       for (const section of sections) {
@@ -174,6 +179,7 @@ export function createTools(ctx: AgentContext) {
       limit: z.number().int().min(1).max(20).default(10).describe("Episodes to list"),
     }),
     execute: async ({ channel, dateRange, query, limit }): Promise<ListRecentToolOutput> => {
+      ctx.onToolCall?.("listRecent");
       const result = await repo.listRecent(ctx.runId, { channel, dateRange, query, limit });
       const channelHint = result.channels.map((c) => `${c.name}(${c.slug})`).join("、");
       if (result.pages.length === 0) {
@@ -209,6 +215,7 @@ export function createTools(ctx: AgentContext) {
       offset: z.number().int().min(0).default(0).describe("Character offset for reading further"),
     }),
     execute: async ({ url, heading, offset }): Promise<ReadPageToolOutput> => {
+      ctx.onToolCall?.("readPage");
       const normalizedUrl = normalizeDocsUrl(url);
       if (!normalizedUrl) {
         return {

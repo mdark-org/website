@@ -58,6 +58,9 @@ export default defineConfig(({ mode, isPreview }) => {
         ASSETS: bindings.assets(),
         NODE_ENV: bindings.text(mode ?? "development"),
         IMAGES: bindings.images(),
+        CHAT_METRICS: bindings.analyticsEngineDataset({
+          name: isProd ? "mdark_chat_metrics" : "mdark_chat_metrics_dev",
+        }),
         // preview deploy 会忽略 secret
         SYNC_TOKEN: bindings.secret(),
         GITHUB_TOKEN: bindings.secret(),

@@ -28,7 +28,10 @@ export function embeddingSpace(model: string): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function requestEmbeddings(config: EmbeddingConfig, texts: string[]): Promise<number[][]> {
+async function requestEmbeddings(
+  config: EmbeddingConfig,
+  texts: string[],
+): Promise<{ vectors: number[][]; tokens: number }> {
   const url = `${config.baseUrl.replace(/\/+$/, '')}/embeddings`
   let lastError: unknown
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -44,17 +47,22 @@ async function requestEmbeddings(config: EmbeddingConfig, texts: string[]): Prom
       if (!response.ok) {
         throw new Error(`Embedding API ${response.status}: ${(await response.text()).slice(0, 300)}`)
       }
-      const body = await response.json() as { data?: { embedding?: number[] }[] }
+      const body = await response.json() as {
+        data?: { embedding?: number[] }[]
+        usage?: { prompt_tokens?: number; total_tokens?: number }
+      }
       if (body.data?.length !== texts.length) {
         throw new Error(`Embedding API returned ${body.data?.length ?? 0} vectors for ${texts.length} inputs`)
       }
-      return body.data.map((item) => {
+      const vectors = body.data.map((item) => {
         const vector = item.embedding
         if (!vector || vector.length !== EMBEDDING_DIMENSIONS) {
           throw new Error(`Embedding has ${vector?.length ?? 0} dimensions, expected ${EMBEDDING_DIMENSIONS}`)
         }
         return vector
       })
+      const tokens = Number(body.usage?.prompt_tokens ?? body.usage?.total_tokens ?? 0) || 0
+      return { vectors, tokens }
     } catch (error) {
       lastError = error
       if (attempt < MAX_ATTEMPTS) await sleep(2000 * attempt)
@@ -66,6 +74,7 @@ async function requestEmbeddings(config: EmbeddingConfig, texts: string[]): Prom
 export type EmbedOptions = {
   batchSize?: number
   onProgress?: (done: number, total: number) => void
+  onUsage?: (usage: { tokens: number; requests: number }) => void
 }
 
 export async function embedTexts(
@@ -75,7 +84,9 @@ export async function embedTexts(
 ): Promise<number[][]> {
   const vectors: number[][] = []
   for (const batch of chunk(texts, options.batchSize ?? EMBEDDING_BATCH)) {
-    vectors.push(...await requestEmbeddings(config, batch))
+    const result = await requestEmbeddings(config, batch)
+    vectors.push(...result.vectors)
+    options.onUsage?.({ tokens: result.tokens, requests: 1 })
     options.onProgress?.(vectors.length, texts.length)
   }
   return vectors

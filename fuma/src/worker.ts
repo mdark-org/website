@@ -47,6 +47,7 @@ interface ENV {
   RERANK_BASE_URL?: string;
   RERANK_API_KEY?: string;
   RERANK_MODEL?: string;
+  CHAT_METRICS?: AnalyticsEngineDataset;
   BASE_URL: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;

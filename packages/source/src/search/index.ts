@@ -23,6 +23,7 @@ export {
   type ReadPageResult,
   type RecentPageItem,
   type RetrievedSection,
+  type RetrieveMetrics,
   type RetrieveOptions,
 } from './retrieve'
 export { rerankDocuments, type RerankConfig, type RerankOptions } from './rerank'

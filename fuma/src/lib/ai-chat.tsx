@@ -47,6 +47,13 @@ export const aiChatTranslations: Record<string, string> = {
 
 const DEV_CHAT_STORAGE_KEY = "mdark:dev-ai-chat:v1";
 
+function createConversationId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function loadDevMessages(): AgentMessage[] {
   if (typeof window === "undefined") return [];
   try {
@@ -75,11 +82,31 @@ export function saveDevMessages(messages: AgentMessage[]): void {
 const LocalChatContext = createContext<ReturnType<typeof useChat<AgentMessage>> | null>(null);
 
 export function AIChat({ children }: { children: ReactNode }) {
+  const conversationIdRef = useRef<string | null>(null);
+  const hasConversationMessagesRef = useRef(false);
+  if (!conversationIdRef.current) {
+    conversationIdRef.current = createConversationId();
+  }
+
   const chat = useChat<AgentMessage>({
     id: "ask",
     throttle: 50,
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
+    transport: new DefaultChatTransport({
+      api: "/api/chat",
+      body: () => ({ conversationId: conversationIdRef.current }),
+    }),
   });
+
+  useEffect(() => {
+    if (chat.messages.length > 0) {
+      hasConversationMessagesRef.current = true;
+      return;
+    }
+    if (hasConversationMessagesRef.current) {
+      hasConversationMessagesRef.current = false;
+      conversationIdRef.current = createConversationId();
+    }
+  }, [chat.messages.length]);
 
   const devLoadedRef = useRef(false);
   const devPendingRestoreRef = useRef(false);

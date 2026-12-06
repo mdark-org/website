@@ -6,12 +6,21 @@ import {
   streamText,
   toUIMessageStream,
   validateUIMessages,
+  type LanguageModel,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import type { SourceDbInput } from "@repo/source";
 import type { EmbeddingConfig } from "@repo/source/search";
 import { chatModel, rerankConfig, type ChatEnv } from "./models";
 import { createCitationLinkTransform, sanitizeClientContext } from "./citations";
+import {
+  createChatMetricsTracker,
+  extractClientPath,
+  extractErrorStatus,
+  sanitizeConversationId,
+  type ChatMetricsTracker,
+} from "./observability";
 import { createTools, type AgentContext } from "./tools";
 
 export { sanitizeClientContext };
@@ -19,6 +28,7 @@ export type { ChatEnv } from "./models";
 
 export type ChatRequest = {
   messages: UIMessage[];
+  conversationId?: string;
 };
 
 // One initial tool step plus follow-up deep reads/retries still leaves a step for synthesis.
@@ -151,16 +161,56 @@ function plainTextBadRequest(message: string): Response {
 
 export async function handleChat(
   request: Request,
-  deps: { db: SourceDbInput; runId: number; env: ChatEnv },
+  deps: {
+    db: SourceDbInput;
+    runId: number;
+    env: ChatEnv;
+    tracker?: ChatMetricsTracker;
+    model?: LanguageModel;
+  },
 ): Promise<Response> {
-  const body = await request.json() as Partial<ChatRequest>;
+  const tracker = deps.tracker ?? createChatMetricsTracker({ request, env: deps.env });
+  tracker.setRunId(deps.runId);
+
+  let body: Partial<ChatRequest>;
+  try {
+    body = (await request.json()) as Partial<ChatRequest>;
+  } catch {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "invalid_json",
+    });
+    return Response.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  tracker.setRequestMeta({
+    conversationId: sanitizeConversationId(body.conversationId),
+  });
+
   if (!Array.isArray(body.messages)) {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "messages_required",
+    });
     return Response.json({ error: "messages_required" }, { status: 400 });
   }
 
+  tracker.setRequestMeta({
+    clientPath: extractClientPath(body.messages),
+    turnCount: countUserTurns(body.messages),
+  });
+
   if (!deps.env.CHAT_BASE_URL || !deps.env.CHAT_API_KEY || !deps.env.CHAT_MODEL) {
+    await tracker.flushAsync({
+      outcome: "unavailable",
+      statusCode: 503,
+      errorCode: "chat_not_configured",
+    });
     return Response.json({ error: "chat_not_configured" }, { status: 503 });
   }
+  tracker.setModel(deps.env.CHAT_MODEL);
 
   const embedding: EmbeddingConfig = {
     baseUrl: deps.env.EMBEDDING_BASE_URL ?? "",
@@ -168,6 +218,11 @@ export async function handleChat(
     model: deps.env.EMBEDDING_MODEL ?? "",
   };
   if (!embedding.baseUrl || !embedding.apiKey || !embedding.model) {
+    await tracker.flushAsync({
+      outcome: "unavailable",
+      statusCode: 503,
+      errorCode: "embedding_not_configured",
+    });
     return Response.json({ error: "embedding_not_configured" }, { status: 503 });
   }
 
@@ -177,6 +232,8 @@ export async function handleChat(
     embedding,
     rerank: rerankConfig(deps.env),
     initialPassageNumber: maxPassageNumber(body.messages),
+    onToolCall: (toolName) => tracker.recordToolCall(toolName),
+    onRetrieveMetrics: (metrics) => tracker.addRetrieveMetrics(metrics),
   };
   const { getPassages, ...agentTools } = createTools(context);
 
@@ -184,25 +241,52 @@ export async function handleChat(
   try {
     messages = await validateUIMessages({ messages: body.messages, tools: agentTools });
   } catch {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "invalid_messages",
+    });
     return Response.json({ error: "invalid_messages" }, { status: 400 });
-  }
-
-  if (countUserTurns(messages) > MAX_CONVERSATION_TURNS) {
-    return plainTextBadRequest(`单次对话最多支持 ${MAX_CONVERSATION_TURNS} 轮，请点击「新对话」开启新会话。`);
   }
 
   const userMessages = messages.filter((m) => m.role === "user");
   const lastUser = userMessages.at(-1);
+  tracker.setRequestMeta({
+    turnCount: userMessages.length,
+    userChars: lastUser ? extractUserTextLength(lastUser) : 0,
+  });
+
+  if (countUserTurns(messages) > MAX_CONVERSATION_TURNS) {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "turn_limit_exceeded",
+    });
+    return plainTextBadRequest(`单次对话最多支持 ${MAX_CONVERSATION_TURNS} 轮，请点击「新对话」开启新会话。`);
+  }
+
   if (!lastUser || extractUserTextLength(lastUser) === 0) {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "empty_message",
+    });
     return plainTextBadRequest("请输入提问内容。");
   }
   if (userMessages.some((m) => extractUserTextLength(m) > MAX_USER_MESSAGE_CHARS)) {
+    await tracker.flushAsync({
+      outcome: "bad_request",
+      statusCode: 400,
+      errorCode: "message_too_long",
+    });
     return plainTextBadRequest(`单条提问不能超过 ${MAX_USER_MESSAGE_CHARS} 字，请精简后再试。`);
   }
 
+  await tracker.prepare();
+
   const modelInputMessages = slimHistoricalToolOutputs(messages);
   const result = streamText({
-    model: chatModel(deps.env),
+    model: deps.model ?? chatModel(deps.env),
     instructions: INSTRUCTIONS,
     messages: await convertToModelMessages(modelInputMessages, {
       // The panel marks the page a question was asked from; keep it as context
@@ -217,6 +301,7 @@ export async function handleChat(
       },
     }),
     tools: agentTools,
+    abortSignal: request.signal,
     stopWhen: isStepCount(MAX_STEPS),
     // The last step strips all tools so an exhausted budget synthesizes an answer
     // instead of prompting another tool call.
@@ -231,6 +316,41 @@ export async function handleChat(
       return {};
     },
     temperature: 0.2,
+    onStepEnd: () => {
+      tracker.incrementStep();
+    },
+    onEnd: (event) => {
+      tracker.setPassageCount(getPassages().length);
+      tracker.setLlmResult({
+        finishReason: event.finishReason,
+        stepCount: event.steps.length,
+        usage: event.totalUsage,
+        steps: event.steps,
+      });
+      tracker.flush({ outcome: "ok", statusCode: 200 });
+    },
+    onAbort: (event) => {
+      tracker.setPassageCount(getPassages().length);
+      tracker.setLlmResult({
+        finishReason: "aborted",
+        stepCount: event.steps.length,
+        steps: event.steps,
+      });
+      tracker.flush({
+        outcome: "aborted",
+        statusCode: 499,
+        errorCode: "client_aborted",
+      });
+    },
+    onError: ({ error }) => {
+      const status = extractErrorStatus(error);
+      tracker.setPassageCount(getPassages().length);
+      tracker.flush({
+        outcome: "error",
+        statusCode: status ?? 500,
+        errorCode: status ? `upstream_${status}` : "stream_error",
+      });
+    },
   });
 
   const stream = createUIMessageStream({
@@ -240,13 +360,37 @@ export async function handleChat(
         stream: result.stream,
         sendStart: false,
         sendReasoning: false,
-      }).pipeThrough(createCitationLinkTransform(getPassages));
+      })
+        .pipeThrough(createCitationLinkTransform(getPassages))
+        .pipeThrough(
+          new TransformStream<UIMessageChunk, UIMessageChunk>({
+            transform(chunk, controller) {
+              if (chunk.type === "text-delta" && chunk.delta) {
+                tracker.markFirstToken();
+              }
+              controller.enqueue(chunk);
+            },
+            cancel() {
+              tracker.setPassageCount(getPassages().length);
+              tracker.flush({
+                outcome: "aborted",
+                statusCode: 499,
+                errorCode: "stream_cancelled",
+              });
+            },
+          }),
+        );
       writer.merge(uiStream);
     },
     onError: (error) => {
       console.error("chat stream failed", error);
-      const status = (error as { statusCode?: number; status?: number } | null)?.statusCode ??
-        (error as { status?: number } | null)?.status;
+      const status = extractErrorStatus(error);
+      tracker.setPassageCount(getPassages().length);
+      tracker.flush({
+        outcome: "error",
+        statusCode: status ?? 500,
+        errorCode: status ? `upstream_${status}` : "stream_error",
+      });
       if (status === 429 || status === 402) {
         return "当前对话额度已达上限，请稍后再试或直接使用站点搜索。";
       }

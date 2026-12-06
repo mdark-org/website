@@ -27,6 +27,16 @@ export type RetrievedSection = {
   score: number
 }
 
+export type RetrieveMetrics = {
+  embeddingCalls: number
+  embeddingCacheHits: number
+  embeddingTokens: number
+  rerankCalls: number
+  rerankDocs: number
+  rerankFallbacks: number
+  rerankTokens: number
+}
+
 export type RetrieveOptions = {
   limit?: number
   /** Skip the vector pass, for example when the embedding API is down. */
@@ -39,6 +49,8 @@ export type RetrieveOptions = {
   channel?: string
   /** Restrict results to pages whose publication date falls in this range. */
   dateRange?: DateRangeFilter
+  /** Optional per-call metrics callback for embedding and rerank consumption. */
+  onMetrics?: (metrics: RetrieveMetrics) => void
 }
 
 export type ReadPageOptions = {
@@ -446,9 +458,24 @@ export class RetrievalRepo {
       }
     }
 
+    const metrics: RetrieveMetrics = {
+      embeddingCalls: 0,
+      embeddingCacheHits: cachedVectors.size,
+      embeddingTokens: 0,
+      rerankCalls: 0,
+      rerankDocs: 0,
+      rerankFallbacks: 0,
+      rerankTokens: 0,
+    }
+
     const embedPromise: Promise<Map<string, number[]>> = options.keywordOnly || missingQueries.length === 0
       ? Promise.resolve(cachedVectors)
-      : embedTexts(embedding, missingQueries)
+      : embedTexts(embedding, missingQueries, {
+          onUsage: (usage) => {
+            metrics.embeddingCalls += usage.requests
+            metrics.embeddingTokens += usage.tokens
+          },
+        })
           .then((vectors) => {
             missingQueries.forEach((query, idx) => {
               const vector = vectors[idx]
@@ -517,7 +544,10 @@ export class RetrievalRepo {
     const ranked = [...scores.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, poolSize)
-    if (ranked.length === 0) return []
+    if (ranked.length === 0) {
+      options.onMetrics?.(metrics)
+      return []
+    }
 
     const hydrated = await this.hydrate(
       runId,
@@ -537,7 +567,14 @@ export class RetrievalRepo {
         const header = item.headingTitle ? `${item.pageTitle} › ${item.headingTitle}` : item.pageTitle
         return `${header}\n${item.content.slice(0, RERANK_EXCERPT_CHARS)}`
       })
-      const rerankScores = await rerankDocuments(options.rerank!, rerankQuery, rerankDocs)
+      const rerankScores = await rerankDocuments(options.rerank!, rerankQuery, rerankDocs, {
+        onUsage: (usage) => {
+          metrics.rerankCalls += 1
+          metrics.rerankDocs += usage.docsCount
+          metrics.rerankTokens += usage.tokens
+          if (usage.fallback) metrics.rerankFallbacks += 1
+        },
+      })
       if (rerankScores) {
         candidates = candidates
           .map((item, idx) => ({ ...item, score: rerankScores[idx] ?? 0 }))
@@ -545,6 +582,7 @@ export class RetrievalRepo {
       }
     }
 
+    options.onMetrics?.(metrics)
     return candidates.slice(0, limit).map(({ sectionOrdinal: _ordinal, ...section }) => section)
   }
 
