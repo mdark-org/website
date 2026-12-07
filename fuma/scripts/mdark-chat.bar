@@ -1,0 +1,550 @@
+<bar
+  protocol-version="0"
+  version="1.0.0"
+  min-app-version="0.4.1"
+  id="mdark-chat-metrics"
+  title="MDARK Chat 监控"
+  description="监控 /api/chat 的调用量、独立来源、会话轮次、Token 消耗与错误率"
+  icon="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M21%2015a2%202%200%200%201-2%202H7l-4%204V5a2%202%200%200%201%202-2h14a2%202%200%200%201%202%202z%22%2F%3E%3Cpath%20d%3D%22M8%2010h.01M12%2010h.01M16%2010h.01%22%2F%3E%3C%2Fsvg%3E"
+  refresh="5m"
+  material="glass"
+>
+  <permissions>
+    <network origin="https://api.cloudflare.com" />
+  </permissions>
+
+  <inputs>
+    <input
+      name="cf_token"
+      type="secret"
+      label="Cloudflare API Token"
+      help="需要 Account | Account Analytics | Read 权限的只读 Token"
+    />
+    <input
+      name="account_id"
+      type="string"
+      label="Cloudflare Account ID"
+      default="3d96f99b70d7d7ff9ca61f49d395bacf"
+      required="true"
+    />
+    <input name="dataset" type="select" label="数据集" default="mdark_chat_metrics_dev">
+      <option value="mdark_chat_metrics_dev" label="开发 / 预览 (mdark_chat_metrics_dev)" />
+      <option value="mdark_chat_metrics" label="生产环境 (mdark_chat_metrics)" />
+    </input>
+    <input name="window" type="select" label="默认时间窗口" default="7d">
+      <option value="24h" label="最近 24 小时" />
+      <option value="7d" label="最近 7 天" />
+      <option value="30d" label="最近 30 天" />
+    </input>
+  </inputs>
+
+  <docs><![CDATA[
+# MDARK Chat 监控面板
+
+通过 Cloudflare Workers Analytics Engine SQL API 查询 `/api/chat` 的运行与消耗情况：
+- 总调用量、独立 IP 数、独立会话数
+- 单会话平均 Turn 数与最大 Turn 数
+- 平均 Token、总 Token、Prompt 缓存命中率、TTFT
+- 错误率、限流率及来源页面分布
+
+## 配置步骤
+1. 在 Cloudflare Dashboard → My Profile → API Tokens 创建自定义 Token，权限选择 **Account | Account Analytics | Read**。
+2. 将 Token 填入本面板的 `Cloudflare API Token` 输入项。
+3. 确认 `Account ID` 与目标 `数据集`（预览环境选 `mdark_chat_metrics_dev`，生产环境选 `mdark_chat_metrics`）。
+]]></docs>
+
+  <script><![CDATA[
+    const BRAND_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>';
+    const BRAND_ICON = "data:image/svg+xml," + encodeURIComponent(BRAND_SVG);
+    const REFRESH_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
+    const SETTINGS_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
+    const WINDOW_SPECS = {
+      "24h": { label: "24h", interval: "INTERVAL '24' HOUR", bucketSec: 3600 },
+      "7d": { label: "7d", interval: "INTERVAL '7' DAY", bucketSec: 86400 },
+      "30d": { label: "30d", interval: "INTERVAL '30' DAY", bucketSec: 86400 },
+    };
+
+    const DATASET_RE = /^[a-zA-Z0-9_]{1,64}$/;
+    const ACCOUNT_RE = /^[a-f0-9]{32}$/i;
+    const STALE_MS = 60 * 1000;
+
+    const h = (type, props, ...children) => {
+      const flat = children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
+      return {
+        type,
+        ...(props && Object.keys(props).length ? { props } : {}),
+        ...(flat.length ? { children: flat } : {}),
+      };
+    };
+
+    const TX = (text, props) => h("Text", props, String(text ?? ""));
+
+    let config = {
+      token: "",
+      accountId: "",
+      dataset: "mdark_chat_metrics_dev",
+      window: "7d",
+    };
+    let activeWindow = null;
+    let canOpenSettings = false;
+    let inflight = null;
+    let lastError = null;
+    let lastUpdatedAt = 0;
+    let data = null;
+    let lastSyncKey = "";
+
+    async function probeCaps() {
+      let next = false;
+      try {
+        next = Boolean(await $metrix.caniuse?.("settings.open"));
+      } catch {}
+      if (next !== canOpenSettings) {
+        canOpenSettings = next;
+        $metrix.invalidate?.();
+      }
+    }
+
+    const openInputsSettings = () => $metrix.settings?.open?.({ section: "inputs" })?.catch?.(() => {});
+
+    function readConfig(env) {
+      let token = "";
+      try {
+        token = String($metrix.secret("cf_token") ?? "").trim();
+      } catch {}
+      const accountId = String(env?.inputs?.account_id ?? "").trim();
+      const dataset = String(env?.inputs?.dataset ?? "mdark_chat_metrics_dev").trim() || "mdark_chat_metrics_dev";
+      const inputWindow = String(env?.inputs?.window ?? "7d").trim();
+      const winKey = WINDOW_SPECS[activeWindow] ? activeWindow : (WINDOW_SPECS[inputWindow] ? inputWindow : "7d");
+      config = { token, accountId, dataset, window: winKey };
+
+      const key = `${token}\n${accountId}\n${dataset}\n${winKey}`;
+      if (key !== lastSyncKey) {
+        const hadKey = lastSyncKey !== "";
+        lastSyncKey = key;
+        if (hadKey) {
+          data = null;
+          lastError = null;
+          if (token) void refreshData();
+        }
+      }
+    }
+
+    function formatInt(n) {
+      const num = Number(n) || 0;
+      if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+      if (num >= 10_000) return `${(num / 1_000).toFixed(1)}k`;
+      return Math.round(num).toLocaleString("en-US");
+    }
+
+    function formatPct(ratio) {
+      const num = Number(ratio) || 0;
+      return `${(num * 100).toFixed(1)}%`;
+    }
+
+    function formatMs(ms) {
+      const num = Number(ms) || 0;
+      if (num >= 1000) return `${(num / 1000).toFixed(2)}s`;
+      return `${Math.round(num)}ms`;
+    }
+
+    function formatBucketTime(ms, winKey) {
+      const d = new Date(ms);
+      if (winKey === "24h") {
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    async function querySql(accountId, token, sql) {
+      const res = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "text/plain",
+          },
+          body: `${sql.trim()}\nFORMAT JSON`,
+        },
+      );
+      if (!res.ok) {
+        const text = (await res.text()).slice(0, 180);
+        throw new Error(`HTTP ${res.status}: ${text}`);
+      }
+      const json = await res.json();
+      return Array.isArray(json?.data) ? json.data : [];
+    }
+
+    async function refreshData() {
+      if (inflight) return inflight;
+      const { token, accountId, dataset, window: winKey } = config;
+      if (!token) {
+        data = null;
+        lastError = null;
+        $metrix.invalidate?.();
+        return;
+      }
+      if (!ACCOUNT_RE.test(accountId)) {
+        lastError = "Account ID 格式无效（需 32 位十六进制）";
+        $metrix.invalidate?.();
+        return;
+      }
+      if (!DATASET_RE.test(dataset)) {
+        lastError = "数据集名称无效";
+        $metrix.invalidate?.();
+        return;
+      }
+
+      const spec = WINDOW_SPECS[winKey];
+      const task = (async () => {
+        lastError = null;
+        $metrix.invalidate?.();
+        try {
+          const summarySql = `
+SELECT
+  SUM(_sample_interval) AS total_calls,
+  COUNT(DISTINCT blob4) AS unique_ips,
+  COUNT(DISTINCT blob3) AS unique_conversations,
+  SUM(if(blob2 IN ('error', 'unavailable', 'bad_request'), _sample_interval, 0)) / if(SUM(_sample_interval) = 0, 1, SUM(_sample_interval)) AS error_rate,
+  SUM(if(blob2 = 'rate_limited', _sample_interval, 0)) / if(SUM(_sample_interval) = 0, 1, SUM(_sample_interval)) AS rate_limit_rate,
+  SUM(double16 * double17 * _sample_interval) / if(SUM(double17 * _sample_interval) = 0, 1.0, SUM(double17 * _sample_interval)) AS avg_total_tokens,
+  SUM(double16 * double17 * _sample_interval) AS sum_total_tokens,
+  SUM(double13 * double17 * _sample_interval) / if(SUM(double12 * double17 * _sample_interval) = 0, 1.0, SUM(double12 * double17 * _sample_interval)) AS cache_hit_rate,
+  SUM(double5 * if(double5 > 0, _sample_interval, 0)) / if(SUM(if(double5 > 0, _sample_interval, 0)) = 0, 1, SUM(if(double5 > 0, _sample_interval, 0))) AS avg_ttft_ms
+FROM ${dataset}
+WHERE timestamp >= NOW() - ${spec.interval}
+`;
+
+          const turnsSql = `
+SELECT
+  blob3 AS conv_id,
+  MAX(double2) AS max_turns
+FROM ${dataset}
+WHERE timestamp >= NOW() - ${spec.interval} AND blob3 != ''
+GROUP BY conv_id
+ORDER BY max_turns DESC
+LIMIT 2000
+`;
+
+          const seriesSql = `
+SELECT
+  intDiv(toUInt32(timestamp), ${spec.bucketSec}) * ${spec.bucketSec} AS bucket_sec,
+  SUM(_sample_interval) AS calls,
+  SUM(if(blob2 IN ('error', 'unavailable', 'bad_request'), _sample_interval, 0)) AS errors
+FROM ${dataset}
+WHERE timestamp >= NOW() - ${spec.interval}
+GROUP BY bucket_sec
+ORDER BY bucket_sec ASC
+`;
+
+          const sourcesSql = `
+SELECT
+  blob5 AS client_path,
+  blob6 AS source_host,
+  blob11 AS ua_class,
+  SUM(_sample_interval) AS calls
+FROM ${dataset}
+WHERE timestamp >= NOW() - ${spec.interval}
+GROUP BY client_path, source_host, ua_class
+ORDER BY calls DESC
+LIMIT 5
+`;
+
+          const [summaryRows, turnRows, seriesRows, sourceRows] = await Promise.all([
+            querySql(accountId, token, summarySql),
+            querySql(accountId, token, turnsSql),
+            querySql(accountId, token, seriesSql),
+            querySql(accountId, token, sourcesSql),
+          ]);
+
+          const summary = summaryRows[0] ?? {};
+          const turnValues = turnRows
+            .map((row) => Number(row.max_turns ?? 0))
+            .filter((n) => Number.isFinite(n) && n > 0);
+          const avgTurns =
+            turnValues.length > 0
+              ? turnValues.reduce((sum, n) => sum + n, 0) / turnValues.length
+              : 0;
+          const maxTurns = turnValues.length > 0 ? Math.max(...turnValues) : 0;
+
+          data = {
+            dataset,
+            window: winKey,
+            totalCalls: Number(summary.total_calls ?? 0),
+            uniqueIps: Number(summary.unique_ips ?? 0),
+            uniqueConversations: Number(summary.unique_conversations ?? 0),
+            errorRate: Number(summary.error_rate ?? 0),
+            rateLimitRate: Number(summary.rate_limit_rate ?? 0),
+            avgTokens: Number(summary.avg_total_tokens ?? 0),
+            sumTokens: Number(summary.sum_total_tokens ?? 0),
+            cacheHitRate: Number(summary.cache_hit_rate ?? 0),
+            avgTtftMs: Number(summary.avg_ttft_ms ?? 0),
+            avgTurns,
+            maxTurns,
+            series: seriesRows.map((row) => ({
+              x: Number(row.bucket_sec ?? 0) * 1000,
+              calls: Number(row.calls ?? 0),
+              errors: Number(row.errors ?? 0),
+            })),
+            sources: sourceRows.map((row) => ({
+              path: String(row.client_path || row.source_host || "direct"),
+              ua: String(row.ua_class || "unknown"),
+              calls: Number(row.calls ?? 0),
+            })),
+          };
+          lastUpdatedAt = Date.now();
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err);
+        } finally {
+          inflight = null;
+          $metrix.invalidate?.();
+        }
+      })();
+      inflight = task;
+      return task;
+    }
+
+    function kpiCard(label, value, sub, valueTw) {
+      return h(
+        "Column",
+        { tw: "flex-1 min-w-0 gap-1 p-2.5 rounded-lg bg-surfaceHover" },
+        TX(label, { tw: "text-[11px] text-textMuted truncate" }),
+        TX(value, { tw: `text-lg font-bold tabular-nums truncate ${valueTw || "text-text"}` }),
+        TX(sub, { tw: "text-[10px] text-textMuted tabular-nums truncate" }),
+      );
+    }
+
+    function renderHeader() {
+      const isProd = config.dataset === "mdark_chat_metrics";
+      const busy = inflight !== null;
+      return h(
+        "Row",
+        { tw: "gap-2 pt-3 px-4 pb-2 items-center w-full min-w-0 shrink-0" },
+        h("Icon", { svg: BRAND_SVG, tw: "w-[16px] h-[16px] text-text shrink-0" }),
+        TX("MDARK Chat", { tw: "text-sm font-semibold truncate min-w-0" }),
+        h("Badge", { text: isProd ? "PROD" : "DEV" }),
+        h("Spacer"),
+        h(
+          "Row",
+          { tw: "gap-1.5 items-center shrink-0" },
+          h("Segmented", {
+            value: config.window,
+            options: [
+              { label: "24h", value: "24h" },
+              { label: "7d", value: "7d" },
+              { label: "30d", value: "30d" },
+            ],
+            onChange: (next) => {
+              const val = typeof next === "string" ? next : next?.value;
+              if (val && WINDOW_SPECS[val]) {
+                activeWindow = val;
+                config.window = val;
+                void refreshData();
+              }
+            },
+          }),
+          h(
+            "ButtonBase",
+            {
+              tw: `w-7 h-7 items-center justify-center rounded-lg shrink-0 text-textMuted ${
+                busy ? "opacity-35" : "cursor-pointer hover:bg-surfaceHover hover:text-text"
+              }`,
+              label: "刷新",
+              tooltip: "刷新数据 (Cmd+R)",
+              ...(busy ? { disabled: true } : { onClick: () => void refreshData() }),
+            },
+            h("Icon", { svg: REFRESH_SVG, tw: "w-[15px] h-[15px] shrink-0" }),
+          ),
+        ),
+      );
+    }
+
+    function renderBody() {
+      if (!config.token) {
+        return h(
+          "Column",
+          { tw: "grow items-center justify-center gap-2 py-8 px-4 w-full" },
+          h(
+            "Box",
+            { tw: "w-11 h-11 rounded-full bg-surfaceHover items-center justify-center shrink-0" },
+            h("Icon", { svg: SETTINGS_SVG, tw: "w-[22px] h-[22px] text-textMuted shrink-0" }),
+          ),
+          TX("需要配置 Cloudflare API Token", { tw: "text-sm font-semibold text-center" }),
+          TX("请创建具有 Account | Account Analytics | Read 权限的 Token 并填入设置中。", {
+            tw: "text-xs text-textMuted text-center text-wrap leading-[1.4]",
+          }),
+          canOpenSettings
+            ? h("Row", { tw: "mt-1" }, h("Button", { onClick: openInputsSettings }, "打开设置"))
+            : null,
+        );
+      }
+
+      if (lastError && !data) {
+        return h(
+          "Column",
+          { tw: "grow items-center justify-center gap-2 py-8 px-4 w-full" },
+          TX("查询失败", { tw: "text-sm font-semibold text-center" }),
+          TX(lastError, { tw: "text-xs text-textMuted text-center text-wrap line-clamp-3", tooltip: lastError }),
+          h(
+            "Row",
+            { tw: "mt-1 gap-2 items-center" },
+            canOpenSettings ? h("Button", { onClick: openInputsSettings }, "打开设置") : null,
+            h("Button", { disabled: inflight !== null, onClick: () => void refreshData() }, "重试"),
+          ),
+        );
+      }
+
+      if (!data) {
+        return h(
+          "Column",
+          { tw: "grow items-center justify-center gap-2 py-8 px-4 w-full" },
+          TX("正在拉取 Analytics Engine 数据…", { tw: "text-xs text-textMuted" }),
+        );
+      }
+
+      const errClass = data.errorRate > 0.05 ? "text-red-500" : "text-text";
+      const chartPoints = data.series.map((p) => ({
+        x: p.x,
+        y: p.calls,
+        label: formatBucketTime(p.x, data.window),
+        valueLabel: `${p.calls} 次（错误 ${p.errors}）`,
+      }));
+
+      return h(
+        "Scroll",
+        { tw: "grow min-h-0 w-full" },
+        h(
+          "Column",
+          { tw: "gap-3 px-4 pt-1 pb-4 w-full min-w-0" },
+          lastError
+            ? TX(`上次刷新失败：${lastError}`, { tw: "text-[11px] text-red-500 truncate", tooltip: lastError })
+            : null,
+          h(
+            "Row",
+            { tw: "gap-2 w-full" },
+            kpiCard(
+              "总调用 / 来源",
+              formatInt(data.totalCalls),
+              `${formatInt(data.uniqueIps)} IP · ${formatInt(data.uniqueConversations)} 会话`,
+            ),
+            kpiCard(
+              "会话轮次 (Turn)",
+              data.avgTurns > 0 ? data.avgTurns.toFixed(1) : "0",
+              `平均/会话 · 峰值 ${formatInt(data.maxTurns)}`,
+            ),
+          ),
+          h(
+            "Row",
+            { tw: "gap-2 w-full" },
+            kpiCard(
+              "平均 Token",
+              formatInt(data.avgTokens),
+              `总计 ${formatInt(data.sumTokens)} · 缓存 ${formatPct(data.cacheHitRate)}`,
+            ),
+            kpiCard(
+              "错误率 / 延迟",
+              formatPct(data.errorRate),
+              `429 ${formatPct(data.rateLimitRate)} · TTFT ${formatMs(data.avgTtftMs)}`,
+              errClass,
+            ),
+          ),
+          chartPoints.length > 0
+            ? h(
+                "Column",
+                { tw: "gap-1.5 w-full pt-1" },
+                TX("调用趋势", { tw: "text-[11px] font-semibold text-textMuted" }),
+                h("Chart", {
+                  type: chartPoints.length === 1 ? "bar" : "area",
+                  xKind: "time",
+                  axes: true,
+                  grid: true,
+                  hover: true,
+                  tw: "h-24 w-full",
+                  series: [{ name: "调用", color: "accent", points: chartPoints }],
+                }),
+              )
+            : null,
+          data.sources.length > 0
+            ? h(
+                "Column",
+                { tw: "gap-1.5 w-full pt-1" },
+                TX("Top 来源", { tw: "text-[11px] font-semibold text-textMuted" }),
+                ...data.sources.map((src) =>
+                  h(
+                    "Row",
+                    { tw: "gap-2 items-center w-full min-w-0 py-0.5" },
+                    TX(src.path, { tw: "text-xs truncate grow min-w-0", tooltip: src.path }),
+                    h("Badge", { text: src.ua }),
+                    TX(formatInt(src.calls), { tw: "text-xs font-semibold tabular-nums shrink-0" }),
+                  ),
+                ),
+              )
+            : null,
+          lastUpdatedAt > 0
+            ? TX(`更新于 ${new Date(lastUpdatedAt).toLocaleTimeString()} · ${data.dataset}`, {
+                tw: "text-[10px] text-textMuted tabular-nums pt-1",
+              })
+            : null,
+        ),
+      );
+    }
+
+    export default {
+      async scheduled(env) {
+        readConfig(env);
+        await probeCaps();
+        await refreshData();
+      },
+
+      render(env) {
+        readConfig(env);
+        const trayTitle = !config.token
+          ? "未配置"
+          : data
+            ? `${formatInt(data.totalCalls)} · ${formatInt(data.avgTokens)}t`
+            : "…";
+
+        return {
+          tray: {
+            icon: BRAND_ICON,
+            iconTemplate: true,
+            title: trayTitle,
+            tooltip: data
+              ? `MDARK Chat (${data.window}): ${data.totalCalls} 次调用 · 均值 ${Math.round(data.avgTokens)} tokens`
+              : "MDARK Chat 监控",
+            error: lastError,
+            menu: [
+              { label: "立即刷新", onClick: () => void refreshData(), disabled: !config.token },
+              ...(canOpenSettings ? [{ label: "打开设置", onClick: openInputsSettings }] : []),
+            ],
+          },
+          panel: h(
+            "Column",
+            {
+              preferredWidth: 420,
+              preferredHeight: 500,
+              safeArea: true,
+              tw: "size-full text-[13px] text-text min-w-0 min-h-0",
+              shortcuts: { "CmdOrCtrl+R": () => void refreshData() },
+            },
+            renderHeader(),
+            renderBody(),
+          ),
+        };
+      },
+
+      event(name, payload) {
+        if (name === "lifecycle" && payload && payload.type === "expand") {
+          void probeCaps();
+          if (config.token && !inflight && Date.now() - lastUpdatedAt > STALE_MS) {
+            void refreshData();
+          }
+        }
+      },
+    };
+  ]]></script>
+</bar>
