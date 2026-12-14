@@ -102,16 +102,16 @@ export function createTools(ctx: AgentContext) {
     description:
       "Search the MDARK archive for passages that answer the question. " +
       "The corpus is Chinese tech, finance and open-source podcast transcripts. " +
-      "Provide a short keyword-rich primary `query`, and optionally 1-2 complementary `queries` " +
+      "Provide a short keyword-rich primary `query`, and optionally 1-4 complementary `queries` " +
       "(aliases, subtopics, or alternative phrasings) to search together in one fast batch. " +
       "Use `channel` or `dateRange` when the user asks about a specific show or time period.",
     inputSchema: z.object({
       query: z.string().min(2).max(200).describe("Primary search terms, not a full sentence"),
       queries: z
         .array(z.string().min(2).max(200))
-        .max(2)
+        .max(4)
         .optional()
-        .describe("Optional 1-2 complementary queries searched in parallel"),
+        .describe("Optional 1-4 complementary queries searched in parallel"),
       channel: z
         .string()
         .min(1)
@@ -119,7 +119,7 @@ export function createTools(ctx: AgentContext) {
         .optional()
         .describe("Optional channel slug or name (e.g. 'opinion', 'slang', '高见', '讲点黑话')"),
       dateRange: dateRangeSchema,
-      limit: z.number().int().min(1).max(15).default(12).describe("Passages to return (use 10-15 for broad topics)"),
+      limit: z.number().int().min(1).max(50).default(12).describe("Passages to return (use 12-50 for broad topics)"),
     }),
     execute: async ({ query, queries, channel, dateRange, limit }) => {
       ctx.onToolCall?.("search");
@@ -176,7 +176,7 @@ export function createTools(ctx: AgentContext) {
         .describe("Optional channel slug or name (e.g. 'opinion', 'slang', '高见', '讲点黑话')"),
       dateRange: dateRangeSchema,
       query: z.string().min(1).max(100).optional().describe("Optional title/summary substring filter"),
-      limit: z.number().int().min(1).max(20).default(10).describe("Episodes to list"),
+      limit: z.number().int().min(1).max(50).default(10).describe("Episodes to list (up to 50)"),
     }),
     execute: async ({ channel, dateRange, query, limit }): Promise<ListRecentToolOutput> => {
       ctx.onToolCall?.("listRecent");

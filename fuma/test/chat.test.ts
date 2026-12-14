@@ -1,8 +1,9 @@
-import type { UIMessage } from "ai";
+import { asSchema, type UIMessage } from "ai";
 import { describe, expect, test } from "vitest";
 import type { SourceDbInput } from "@repo/source";
 import {
   MAX_CONVERSATION_TURNS,
+  MAX_STEPS,
   MAX_USER_MESSAGE_CHARS,
   countUserTurns,
   extractUserTextLength,
@@ -180,5 +181,24 @@ describe("chat conversation limits & helpers", () => {
     expect(first.text.startsWith("[1] ")).toBe(true);
     expect(second.passage?.n).toBe(1);
     expect(getPassages()).toHaveLength(1);
+  });
+
+  test("exposes expanded tool step budget and search schema caps", async () => {
+    expect(MAX_STEPS).toBe(20);
+    const { search, listRecent } = createTools({
+      db: dummyDb,
+      runId: 1,
+      embedding: { baseUrl: "https://example.com/v1", apiKey: "k", model: "m" },
+    });
+    const parsedSearch = await asSchema(search.inputSchema).validate?.({
+      query: "睡前消息",
+      queries: ["q1", "q2", "q3", "q4"],
+      limit: 50,
+    });
+    expect(parsedSearch?.success).toBe(true);
+    const parsedRecent = await asSchema(listRecent.inputSchema).validate?.({
+      limit: 50,
+    });
+    expect(parsedRecent?.success).toBe(true);
   });
 });

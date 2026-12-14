@@ -767,7 +767,7 @@ export class RetrievalRepo {
    * title/description filtering, along with each page's section headings.
    */
   async listRecent(runId: number, options: ListRecentOptions = {}): Promise<ListRecentResult> {
-    const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_RECENT_LIMIT, 25))
+    const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_RECENT_LIMIT, 50))
     const filters = resolveFilters(options.channel, options.dateRange)
     const searchKeyword = options.query?.trim()
 
