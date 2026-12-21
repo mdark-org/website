@@ -47,3 +47,6 @@ wrangler.jsonc
 
 # playwright mcp
 .playwright-mcp/
+
+# agent worktrees
+.claude/worktrees/
