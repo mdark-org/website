@@ -21,6 +21,20 @@ import { Comments } from "@/components/comment";
 import { ImageZoom } from "@/components/image-zoom";
 
 export const Route = createFileRoute("/docs/$")({
+  server: {
+    handlers: {
+      GET: async ({ params, next }) => {
+        const splat = params._splat ?? "";
+        if (!splat.endsWith(".md")) return next();
+        const { source } = await import("@/lib/source");
+        const page = await source.getPageBySlug(["docs", ...splat.slice(0, -3).split("/")]);
+        if (!page) return new Response("404 not found", { status: 404 });
+        return new Response(page.content ?? "", {
+          headers: { "content-type": "text/markdown; charset=utf-8" },
+        });
+      },
+    },
+  },
   loader: ({ params }) => getDocument({ data: params._splat }),
   head: ({ loaderData }) => {
     if (!loaderData) return {};
@@ -74,7 +88,7 @@ function DocumentPage() {
     [compiled.tree],
   );
   const metadata = page.data;
-  const markdownUrl = encodeURI(`/llms.mdx${page.url}`);
+  const markdownUrl = encodeURI(`${page.url}.md`);
 
   return (
     <DocsLayout
