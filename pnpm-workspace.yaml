@@ -17,7 +17,7 @@ catalog:
   typescript: ^7.0.2
   "@types/node": ^24.19.4
   "cf": latest
-  "@cloudflare/vite-plugin": "beta"
+  "@cloudflare/vite-plugin": "2.0.0-rc.9"
   "@cloudflare/workers-types": latest
 catalogs:
   react:
@@ -34,15 +34,15 @@ catalogs:
     "tailwindcss": "^4.3.3"
     "@tailwindcss/vite": "^4.3.3"
   fumadocs:
-    "@fumadocs/base-ui": 16.19.11
-    "fumadocs-ui": npm:@fumadocs/base-ui@16.19.11
-    "fumadocs-core": 16.19.11
-    "@fumadocs/ai-chat": 0.1.5
+    "fumadocs-ui": 17.0.3
+    "fumadocs-core": 17.0.3
+    "@fumadocs/ai-chat": 0.2.0
 patchedDependencies:
   fumadocs-core: patches/fumadocs-core.patch
 
 overrides:
   "@types/hast": 3.0.5
+  "@cloudflare/workers-types": 5.20261217.1
   drizzle-orm: 1.0.0-rc.6
   vite@*: "catalog:"
   vitest@*: "catalog:"
@@ -58,5 +58,6 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/openai-compatible@3.0.100'
   - '@ai-sdk/react@4.0.196'
   - ai@7.1.1
-  - '@fumadocs/base-ui@16.19.11'
-  - fumadocs-core@16.19.11
+  - fumadocs-ui@17.0.3
+  - fumadocs-core@17.0.3
+  - '@fumadocs/ai-chat@0.2.0'

@@ -99,10 +99,11 @@ function DocumentPage() {
       <DocsPage
         toc={compiled.toc}
         tableOfContent={{ enabled: false }}
-        footer={{
-          enabled: true,
-          component:
-            config.enableComment && metadata?.bvid ? <Comments page={metadata.bvid} /> : undefined,
+        slots={{
+          // Replaces the footer slot, same as the removed `footer.component` option.
+          // PageFooter is not used here on purpose: it adds prev/next pagination.
+          footer: () =>
+            config.enableComment && metadata?.bvid ? <Comments page={metadata.bvid} /> : null,
         }}
       >
         <DocsTitle>{metadata?.title ?? page.name}</DocsTitle>
