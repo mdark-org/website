@@ -5,6 +5,7 @@ import * as pg from "./pg";
 
 export type RuntimeDbEnv = {
   HYPERDRIVE?: Hyperdrive;
+  HYPERDRIVE_CACHE?: Hyperdrive;
 };
 
 export const createDB = (binding?: Hyperdrive) => {
@@ -21,6 +22,14 @@ export function createSourceDB(runtimeEnv: RuntimeDbEnv = env) {
     throw new Error("Missing HYPERDRIVE binding");
   }
   return createSourceDatabase(runtimeEnv.HYPERDRIVE);
+}
+
+export function createSourceReadDB(runtimeEnv: RuntimeDbEnv = env) {
+  const binding = runtimeEnv.HYPERDRIVE_CACHE ?? runtimeEnv.HYPERDRIVE;
+  if (!binding) {
+    throw new Error("Missing HYPERDRIVE binding");
+  }
+  return createSourceDatabase(binding);
 }
 
 export type DB = ReturnType<typeof createDB>;

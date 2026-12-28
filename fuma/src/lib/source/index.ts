@@ -85,10 +85,10 @@ export type Source = ReturnType<typeof createSource>;
 
 import { env } from "cloudflare:workers";
 import { SourceReadRepo } from "@repo/source";
-import { createSourceDB } from "@/lib/db/db";
+import { createSourceReadDB } from "@/lib/db/db";
 
 // Hyperdrive clients must be created per request, never cached in global scope.
 export const source: Source = new Proxy({} as Source, {
   get: (_target, prop) =>
-    Reflect.get(createSource(new SourceReadRepo(createSourceDB(env))), prop),
+    Reflect.get(createSource(new SourceReadRepo(createSourceReadDB(env))), prop),
 });

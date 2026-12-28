@@ -16,6 +16,8 @@ export default defineConfig(({ mode, isPreview }) => {
       compatibilityDate: "2026-09-30",
       compatibilityFlags: ["nodejs_compat"],
       assets: { notFoundHandling: "none" },
+      cache: { enabled: true },
+      placement: { mode: "smart" },
       observability: {
         enabled: true,
         logs: {
@@ -45,6 +47,15 @@ export default defineConfig(({ mode, isPreview }) => {
             : "e5b3c3089ab743819971505e42693d1d",
           ...(process.env.DATABASE_URL ? { dev: { connectionString: process.env.DATABASE_URL } } : {}),
         }),
+        ...(isProd
+          ? {
+              // Dedicated cached Hyperdrive pool for public read-only content (SourceReadRepo).
+              // Auth, comments, rate-limits, and sync workflows continue using uncached HYPERDRIVE.
+              HYPERDRIVE_CACHE: bindings.hyperdrive({
+                id: "4e004f82d21c4567ba0cd67bd80f61c0",
+              }),
+            }
+          : {}),
         SYNC_WORKFLOW: bindings.workflow({
           name: `${name}-sync`,
           worker: `${name}`,

@@ -2,10 +2,14 @@ import handler from "@tanstack/react-start/server-entry";
 import { SyncRunRepo } from "@repo/source";
 import { createSourceDB } from "./lib/db/db";
 import { runScheduledMaintenance } from "./lib/db/cleanup";
+import { withPublicCacheHeaders } from "./lib/cache";
 import { createDatasources, createDevDatasource } from "./datasource";
 
 export default {
-  fetch: handler.fetch,
+  async fetch(request: Request) {
+    const response = await handler.fetch(request);
+    return withPublicCacheHeaders(request, response);
+  },
   async scheduled(_controller: ScheduledController, env: Env) {
     const db = createSourceDB(env);
     const repo = new SyncRunRepo(db);
@@ -31,6 +35,7 @@ export { IndexWorkflow } from "./api/workflows/index.workflow.ts";
 export type SyncParams = { runId: number };
 interface ENV {
   HYPERDRIVE: Hyperdrive;
+  HYPERDRIVE_CACHE?: Hyperdrive;
   NODE_ENV: string;
   SYNC_WORKFLOW: Workflow<{ runId: number }>;
   INDEX_WORKFLOW: Workflow<{ runId: number }>;
